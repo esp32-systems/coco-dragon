@@ -4,6 +4,7 @@ The Tandy Color Computers 1, 2 and 3, and the Dragon 32 and 64, **as one emulato
 
 Not started. It comes after `bbc-master`, `amstrad-cpc` and `apple-ii`.
 
+- **Only the ROMs of the model that is chosen have to be there** (the owner, 25th December 2026). The others can be missing. Choosing a model without its ROMs says which files it needs, and stays as it was.
 - The CoCo 1 and 2 and the Dragons have the same chips : 6809, SAM, 6847, and two PIAs. They differ in ROMs, how the keyboard is wired, and disk controllers.
 - The CoCo 3 has the GIME in place of the SAM and 6847. It has their modes, its own, and memory in 8K banks.
 
