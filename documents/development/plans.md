@@ -15,8 +15,4 @@ Not started. It comes after `bbc-master`, `amstrad-cpc` and `apple-ii`.
 | Disk controllers (WD1773, WD2797) | `oric` or `atariste` have relatives of them |
 | SAM, 6847, GIME, cartridges, tapes (`.cas`) and disks (`.dsk`) | New |
 
-## Put off till later
-
-| Question | What was done meanwhile |
-| --- | --- |
-| The Dragon's ROMs | The owner was asked for `dragon32` and `dragon64`. All the CoCo's are here, in `build/roms/coco`, exactly as MAME has them |
+All the ROMs are in `build/roms/coco`, exactly as MAME has them.
