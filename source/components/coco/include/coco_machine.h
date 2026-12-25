@@ -78,6 +78,7 @@ void CCOPressReset(void);                                                       
 void CCOSetModel(int model);                                                        // From the next reset
 int CCOGetModel(void);
 void CCORunFrame(bool draw);
+int CCOExecute(int cycles);                                                         // Less than a frame, for the debugger
 int64_t CCOClock(void);                                                             // Slow cycles since the start
 int CCOClockRate(void);                                                             // and how many are in a second
 int CCOFrameTime(void);                                                             // Microseconds

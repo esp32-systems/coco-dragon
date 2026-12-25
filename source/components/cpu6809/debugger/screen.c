@@ -143,7 +143,7 @@ void DBGDrawScreen(void) {
     }
     _Code();
     _Registers(0,40);
-    _Registers(1,57);
+    if (dbg.machine->cpu[1] != NULL) _Registers(1,57);
     if (dbg.breakpoint != NULL) snprintf(buffer,sizeof(buffer),"Breakpoint %04X",dbg.breakpointAddress);
     else snprintf(buffer,sizeof(buffer),"No breakpoint");
     _Text(40,18,buffer,DBG_ADDRESS,DBG_BACKGROUND);
@@ -152,5 +152,6 @@ void DBGDrawScreen(void) {
         _Text(0,21 + line,buffer,DBG_ADDRESS,DBG_BACKGROUND);
     }
     _Memory(24);
-    _Text(0,33,"F1 reset 2 PC 3 CPU 4 physical 5 run 6 stop 7 step 8 over 9 break",DBG_ADDRESS,DBG_BACKGROUND);
+    _Text(0,33,(dbg.machine->cpu[1] == NULL) ? "F1 reset 2 PC 4 all RAM 5 run 6 stop 7 step 8 over 9 break" :
+                "F1 reset 2 PC 3 CPU 4 physical 5 run 6 stop 7 step 8 over 9 break",DBG_ADDRESS,DBG_BACKGROUND);
 }

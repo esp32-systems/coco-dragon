@@ -16,6 +16,7 @@
 //          -frames <n>         Run for n frames, then close
 //          -screenshot <file>  Save the display (a PPM file on the PC) when it closes
 //          -dump <file>        Save the RAM when it closes
+//          -debug              Start stopped, in the debugger (Scroll Lock)
 //          -type <text>        Type this once it has started. \n is ENTER
 //
 
@@ -23,6 +24,9 @@
 #include "coco_machine.h"
 #include "control_module.h"
 #include "network_module.h"
+#ifdef CPU_DEBUGGER
+#include "cpu_debugger.h"
+#endif
 #include <string.h>
 #include <strings.h>
 #include <stdlib.h>
@@ -41,9 +45,30 @@ static uint32_t framesWanted = 0;
 static const char *pictureFile = NULL,*dumpFile = NULL;
 static char *typeText = NULL;
 
+#ifdef CPU_DEBUGGER
+static uint8_t *_Pointer(int cpu,uint16_t a) {
+    if (a >= 0xFF00 && a < 0xFFE0) return NULL;                                     // The chips
+    if (a >= 0xFFE0) return (cocoMemory.rom[1] != NULL) ? (uint8_t *)&cocoMemory.rom[1][a & 0x1FFF] : NULL;
+    return (uint8_t *)&cocoMemory.read[a >> 13][a & 0x1FFF];
+}
+static uint8_t *_Physical(uint32_t a) { return (a < COCO_RAM) ? &cocoMemory.ram[a] : NULL; }
+
+static void _Describe(int line,char *buffer,int size) {
+    const PIA6821SIDE *p = coco.pia[0].side,*q = coco.pia[1].side;
+    if (line == 0) snprintf(buffer,size,"SAM %04X  VDG %02X  screen %04X  line %3d",coco.sam,coco.mode,((coco.sam >> 3) & 0x7F) << 9,CCOLine());
+    else snprintf(buffer,size,"PIA 0 %02X %02X %02X %02X  PIA 1 %02X %02X %02X %02X",p[0].output,p[0].control,p[1].output,p[1].control,
+                  q[0].output,q[0].control,q[1].output,q[1].control);
+}
+static const DBGMACHINE debugged = { { &cpu6809,NULL },{ "6809",NULL },_Pointer,_Physical,_Describe,CCOExecute,CCOPressReset,CTLUpdate };
+#endif
+
 static void _Options(void) {
-    for (int i = 0;i + 1 < COMArgumentCount();i++) {
+    for (int i = 0;i < COMArgumentCount();i++) {
         const char *option = COMArgument(i),*value = COMArgument(i + 1);
+        #ifdef CPU_DEBUGGER
+        if (strcmp(option,"-debug") == 0) DBGStartStopped();
+        #endif
+        if (value == NULL) continue;
         if (strcmp(option,"-model") == 0) {
             int model = 0;
             while (model < MODELS && strcasecmp(value,CCOGetModelInfo(model)->name) != 0) model++;
@@ -101,6 +126,9 @@ int MAINPROGRAM(void) {
     if (!CCOInitialise()) { LOG("Not enough memory");return 1; }
     if (!ROMLoad("coco",roms,CTLUpdate)) return 1;
     CCOSetROMs(roms);
+    #ifdef CPU_DEBUGGER
+    DBGSetMachine(&debugged);
+    #endif
     _Options();
     if (!_CheckROMs()) return 1;
     CCOReset();

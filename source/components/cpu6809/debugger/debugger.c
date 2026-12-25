@@ -96,7 +96,7 @@ static void _Patch(uint8_t *where) {
     patches[patchCount].original = *where;
     patchCount++;
     *where = CPU_BREAK_OPCODE;
-    for (int i = 0;i < 2;i++) dbg.machine->cpu[i]->breakEnabled = true;
+    for (int i = 0;i < 2;i++) if (dbg.machine->cpu[i] != NULL) dbg.machine->cpu[i]->breakEnabled = true;
 }
 
 /**
@@ -107,7 +107,7 @@ static void _Unpatch(void) {
         patchCount--;
         *patches[patchCount].where = patches[patchCount].original;
     }
-    for (int i = 0;i < 2;i++) dbg.machine->cpu[i]->breakEnabled = dbg.machine->cpu[i]->breakHit = false;
+    for (int i = 0;i < 2;i++) if (dbg.machine->cpu[i] != NULL) dbg.machine->cpu[i]->breakEnabled = dbg.machine->cpu[i]->breakHit = false;
 }
 
 // *******************************************************************************************
@@ -138,7 +138,7 @@ bool DBGIsShowing(void) {
  */
 static void _Stop(void) {
     if (dbg.machine->cpu[0]->breakHit) dbg.cpu = 0;                                 // Look at the one that stopped.
-    if (dbg.machine->cpu[1]->breakHit) dbg.cpu = 1;
+    if (dbg.machine->cpu[1] != NULL && dbg.machine->cpu[1]->breakHit) dbg.cpu = 1;
     _Unpatch();
     dbg.running = false;
     dbg.stepBreakpoint = NULL;
@@ -225,7 +225,7 @@ static bool _StoppedKeys(const bool *keys) {
         changed = true;
     }
     if (PRESSED(KEY_F2)) { dbg.codeAddress = _CPU()->pc;changed = true; }           // F2 : back to the PC
-    if (PRESSED(KEY_F3)) {                                                          // F3 : the other CPU
+    if (PRESSED(KEY_F3) && dbg.machine->cpu[1] != NULL) {                                                          // F3 : the other CPU
         dbg.cpu ^= 1;
         dbg.codeAddress = _CPU()->pc;changed = true;
     }
@@ -266,7 +266,10 @@ static void _Keys(void) {
     lastKeyCheck = now;
     bool keys[256],changed = false;                                                 // The keys down, by USB code.
     for (int i = 0;i < 256;i++) keys[i] = KBDIsUSBKeyDown(i);
-    if (!enabled) {                                                                 // Off : only the Windows key, or
+    if (PRESSED(KEY_SCROLLLOCK)) {                                                  // Scroll Lock : stop, or run
+        enabled = true;
+        if (dbg.running) _Stop(); else runRequest = true;
+    } else if (!enabled) {                                                          // Off : only the Windows key, or
         if (keys[KEY_LEFTMETA] || keys[KEY_RIGHTMETA] ||                            // CTRL SHIFT ALT, which turn it on.
             ((keys[KEY_LEFTCTRL] || keys[KEY_RIGHTCTRL]) &&
              (keys[KEY_LEFTSHIFT] || keys[KEY_RIGHTSHIFT]) &&
@@ -324,10 +327,11 @@ int DBGExecute(int cycles) {
         }
         if (!COMAppRunning()) return cycles;                                        // Closed : let the application end.
         COMUpdate();                                                                // Display, USB, keys.
+        if (dbg.machine->idle != NULL) (*dbg.machine->idle)();                      // (Commands work in it too.)
         _Keys();
         if (COMClock() - lastDraw >= 100) _Redraw();
     }
     if (done < cycles) done += (*dbg.machine->run)(cycles - done);                  // Full speed.
-    if (dbg.machine->cpu[0]->breakHit || dbg.machine->cpu[1]->breakHit) _Stop();    // Stopped on a breakpoint.
+    if (dbg.machine->cpu[0]->breakHit || (dbg.machine->cpu[1] != NULL && dbg.machine->cpu[1]->breakHit)) _Stop();    // Stopped on a breakpoint.
     return done;
 }

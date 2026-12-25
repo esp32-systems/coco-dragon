@@ -17,6 +17,9 @@
 #include <string.h>
 #include "common_module.h"
 #include "coco_machine.h"
+#ifdef CPU_DEBUGGER
+#include "cpu_debugger.h"
+#endif
 
 #define PICTURE_LINES   (192)
 #define BORDER_LINES    ((COCO_LINES - PICTURE_LINES) / 2)
@@ -33,6 +36,7 @@ COCO coco;
 static const ROMFILE *roms = NULL;
 static int nextModel = MODEL_COCO2,lineNow = 0,owed = 0;
 static int64_t slowCycles = 0;
+static bool isDrawn = false,isFrameDone = false;
 static bool isAllNew = false;                                                       // The CPU has forgotten its lines
 
 const COCOMODEL *CCOGetModelInfo(int model) { return &models[model]; }
@@ -141,28 +145,61 @@ void CCOReset(void) {
     VIDRedraw();
 }
 
-void KEEPINRAM(CCORunFrame)(bool draw) {
+/**
+ * @brief      The next line begins : the sync signals, and what the 6847 draws in it.
+ */
+static void KEEPINRAM(_BeginLine)(void) {
     static COCOLINE l;
     const COCOMODEL *m = &models[coco.model];
-    const uint64_t before = cpu6809.totalCycles;
+    if (++lineNow >= m->lines) { lineNow = 0;isFrameDone = true;KEYUpdate(); }
     const int first = m->firstLine;
-    KEYUpdate();
-    for (lineNow = 0;lineNow < m->lines;lineNow++) {
-        PIASetC1(&coco.pia[0],PIA_A,false);PIASetC1(&coco.pia[0],PIA_A,true);       // HS
-        if (lineNow == 0) PIASetC1(&coco.pia[0],PIA_B,true);                        // FS
-        if (lineNow == first) VDGStart();
-        if (lineNow == first + PICTURE_LINES) PIASetC1(&coco.pia[0],PIA_B,false);
-        const bool isPicture = lineNow >= first && lineNow < first + PICTURE_LINES;
-        const int shown = lineNow - (first - BORDER_LINES);
-        if (draw && shown >= 0 && shown < COCO_LINES) {
-            l.line = shown;
-            memset(l.pixels,VDGBorder(),COCO_WIDTH);
-            if (isPicture) VDGLine(l.pixels + BORDER_WIDTH);
-            VIDLine(&l);
-        } else if (isPicture) VDGLine(NULL);
-        owed += (coco.sam & SAM_FAST) ? COCO_LINE * 2 : COCO_LINE;
-        if (owed > 0) owed -= CPUExecute(&cpu6809,owed);
-        slowCycles += COCO_LINE;
+    PIASetC1(&coco.pia[0],PIA_A,false);PIASetC1(&coco.pia[0],PIA_A,true);           // HS
+    if (lineNow == 0) PIASetC1(&coco.pia[0],PIA_B,true);                            // FS
+    if (lineNow == first) VDGStart();
+    if (lineNow == first + PICTURE_LINES) PIASetC1(&coco.pia[0],PIA_B,false);
+    const bool isPicture = lineNow >= first && lineNow < first + PICTURE_LINES;
+    const int shown = lineNow - (first - BORDER_LINES);
+    if (isDrawn && shown >= 0 && shown < COCO_LINES) {
+        l.line = shown;
+        memset(l.pixels,VDGBorder(),COCO_WIDTH);
+        if (isPicture) VDGLine(l.pixels + BORDER_WIDTH);
+        VIDLine(&l);
+    } else if (isPicture) VDGLine(NULL);
+    owed += (coco.sam & SAM_FAST) ? COCO_LINE * 2 : COCO_LINE;
+    slowCycles += COCO_LINE;
+}
+
+/**
+ * @brief      Run it for some cycles, or until its CPU reaches a breakpoint.
+ *
+ * @return     How many it ran. It can be a few more.
+ */
+int KEEPINRAM(CCOExecute)(int cycles) {
+    int done = 0;
+    while (done < cycles) {
+        if (owed <= 0) _BeginLine();
+        if (owed <= 0) continue;
+        const int ran = CPUExecute(&cpu6809,(owed < cycles - done) ? owed : cycles - done);
+        owed -= ran;done += ran;
+        if (cpu6809.breakHit) break;
+    }
+    return done;
+}
+
+/**
+ * @brief      A frame ends when the first line of the next begins.
+ */
+void KEEPINRAM(CCORunFrame)(bool draw) {
+    const uint64_t before = cpu6809.totalCycles;
+    isDrawn = draw;isFrameDone = false;
+    while (!isFrameDone) {
+        const int left = (models[coco.model].lines - lineNow) * COCO_LINE;          // (Nearly to its end, then line by line.)
+        #ifdef CPU_DEBUGGER
+        DBGExecute(left);
+        if (!COMAppRunning()) break;
+        #else
+        CCOExecute(left);
+        #endif
     }
     CCOGetStatistics()->cycles += cpu6809.totalCycles - before;
 }

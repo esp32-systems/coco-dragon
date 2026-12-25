@@ -26,13 +26,13 @@ Each is done on the PC and builds for the board, and is committed when it is don
 - [x] The framework from `atari-8-bit`, renamed. `testdisplay` builds for the PC and the board, with no warnings.
 - [x] The 6809 and the PIA from `waiting/dragon-beta`, and their tests pass here. (They need `lwasm`, which isn't on this PC : the programs it had assembled there were used.)
 - [x] The board's display : seen with the machine itself, instead of `testdisplay`.
-- [x] The 6809's speed in the real memory map on the board : the whole CoCo 2 is 24.1% of core 0, and the Dragon 32 21.9%, at full speed. The aim is under 25%.
+- [x] The 6809's speed in the real memory map on the board : the whole CoCo 2 is 24.6% of core 0, and the Dragon 32 22.2%, at full speed, with the debugger in it. The aim is under 25%.
 
 ### 2. The CoCo 2 and Dragon 32 to their prompts
 
 - [x] `components/coco` : memory by the SAM, the two PIAs, the ROMs of the chosen model, interrupts, a frame.
 - [x] `control` put back in both `CMakeLists.txt` lists, with this machine's commands.
-- [ ] The debugger.
+- [x] The debugger, on Scroll Lock. `source/tests/debugger/debugger.py` tries its keys.
 - [x] The 6847 : text, semigraphics and all the graphics modes. The keyboard, wired as each has it.
 - [x] **Done when** a line of BASIC that is typed runs, on a CoCo 2 and a Dragon 32. (On the PC and the board.)
 
