@@ -36,6 +36,9 @@ $(BUILD)/%: %.c $(CPU)/include/*.h $(SOURCES)
 	mkdir -p $(BUILD)
 	$(CC) $(CFLAGS) $< $(SOURCES) -o $@
 
+lines: $(BUILD)/harness
+	$(BUILD)/harness lines
+
 clean:
 	rm -rf $(BUILD)
 

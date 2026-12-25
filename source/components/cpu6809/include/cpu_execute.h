@@ -253,6 +253,7 @@ int KEEPINRAM(CPUExecute)(CPU6809STATE *cpu,int cycles) {
     uint32_t ccEFI,fN,fZ,fV,fC,fH;
     SETCC(cpu->cc);
     uint32_t wait = cpu->wait;
+    cpu->isInside = true;
 
     uint32_t op,page,tmp,m;
     uint32_t ea = 0,offset;
@@ -622,6 +623,7 @@ int KEEPINRAM(CPUExecute)(CPU6809STATE *cpu,int cycles) {
 
     cpu->a = a;cpu->b = b;cpu->dp = dp;cpu->cc = GETCC();                           // Locals back to the state.
     cpu->x = x;cpu->y = y;cpu->u = u;cpu->s = s;cpu->pc = pc;
+    cpu->isInside = false;
     cpu->wait = wait;
     cpu->totalCycles += requested - cycles;
     cpu->deadCycles += dead;

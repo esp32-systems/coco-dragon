@@ -178,8 +178,8 @@ static int _Lines(void) {
     CHECK(CPUExecute(cpu,1000) == 7 && cpu->b == 0);
     CHECK(CPUExecute(cpu,2) == 2 && cpu->b == 1);
 
-    cpu = START(0,0x7C,0xFF,0x13,0x5C,0x20,0xFE);                                   // INC $FF13 : a CPU halts itself.
-    CHECK(CPUExecute(cpu,100) == 100 && cpu->b == 0 && cpu->idleCycles == 93);
+    cpu = START(0,0x7C,0xFF,0x13,0x5C,0x20,0xFE);                                   // INC $FF13 : a CPU halts itself,
+    CHECK(CPUExecute(cpu,100) == 100 && cpu->b == 1 && cpu->idleCycles == 91);       // after one more instruction.
 
     cpu = START(0,0x8E,0x40,0x00,0xA7,0x80,0x4C,0x20,0xFB);                         // LDX #$4000 ; STA ,X+ ; INCA ; BRA back,
     CPU6809STATE *other = START(1,0xCE,0x50,0x00,0xE7,0xC0,0x5A,0x20,0xFB);         // and the same for U, B, DECB.

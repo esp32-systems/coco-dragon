@@ -1,0 +1,18 @@
+Options :
+  -model <name>    coco2, coco3, dragon32 or dragon64
+  -load <file>     a tape (.cas), cartridge (.rom .ccc) or disk (.dsk .vdk .dmk .os9) from the PC,
+                   and start it
+  -tape <path>     a tape on the storage. If it isn't there, it is an empty one
+  -cart <path>     a cartridge on the storage
+  -a -b -c -d <path>  a disk on the storage, in drive 0 to 3
+  -colours <n>     NTSC's false colours : 0 none, 1 or 2 which way round
+  -monitor <name>  a CoCo 3's : tv or rgb
+  -realtape        tapes at their real speed
+  -turbo           the 6809 as fast as it will go
+  -speed <n>       run at n times the speed, 1-16 ; 0 is flat out
+  -frames <n>      run for n frames, then close
+  -screenshot <f>  save the display (a PPM file) when it closes
+  -dump <f>        save 64K of RAM when it closes
+  -type <text>     type this once it is ready : \n is ENTER
+
+Print Screen is the menu, and Scroll Lock the debugger. Ctrl-Escape restarts it. Ctrl-F12 is turbo.

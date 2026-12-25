@@ -32,6 +32,7 @@ typedef struct _CPU6809State {
     uint64_t idleCycles;                                                            // and (also in those) was halted or waiting.
     uint32_t undefinedCount;                                                        // Undefined opcodes met (they do nothing),
     uint16_t undefinedPC;                                                           // and where the last was.
+    bool isInside;                                                                  // CPUExecute() is running it.
     bool oneMore;                                                                   // HALT is seen too late to stop the next instruction.
     int remaining;                                                                  // Of the cycles CPUExecute() was asked for, for CPU_READ and CPU_WRITE.
     bool breakEnabled;                                                              // Debugger : CPU_BREAK_OPCODE stops it,
