@@ -36,6 +36,7 @@ COCO coco;
 static const ROMFILE *roms = NULL;
 static int nextModel = MODEL_COCO2,lineNow = 0,owed = 0;
 static int64_t slowCycles = 0;
+static int rest = 0;                                                                // Of the line, after what CPUExecute() was asked for
 static bool isDrawn = false,isFrameDone = false;
 static bool isAllNew = false;                                                       // The CPU has forgotten its lines
 
@@ -43,6 +44,10 @@ const COCOMODEL *CCOGetModelInfo(int model) { return &models[model]; }
 void CCOSetModel(int model) { if (model >= 0 && model < MODELS) nextModel = model; }
 int CCOGetModel(void) { return nextModel; }
 int64_t CCOClock(void) { return slowCycles; }
+int64_t KEEPINRAM(CCONow)(void) {
+    const int left = rest + cpu6809.remaining;
+    return slowCycles - ((coco.sam & SAM_FAST) ? left / 2 : left);
+}
 int CCOClockRate(void) { return models[coco.model].crystal / 16; }
 int CCOFrameTime(void) { return (int)((int64_t)models[coco.model].lines * COCO_LINE * 1000000 / CCOClockRate()); }
 int CCOLine(void) { return lineNow; }
@@ -79,13 +84,39 @@ static uint8_t _Input(PIA6821STATE *pia,int side) {
         if (side == PIA_B) return 0xFF;
         return (KEYRows(PIAPins(pia,PIA_B)) & ~(coco.buttons & 3)) | (_Compare() ? 0x80 : 0);
     }
-    if (side == PIA_A) return 0xFF;
+    if (side == PIA_A) return TPEIsHigh(CCONow()) ? 0xFF : 0xFE;
     const bool isSenseHigh = models[coco.model].isDragon || (PIAPins(&coco.pia[0],PIA_B) & 0x40);
     return isSenseHigh ? 0xFE : 0xFA;                                               // Bit 2 says how much memory there is. Bit 0, not busy
 }
 
+/**
+ * @brief      What is heard : the DAC or the tape, as PIA 0's CA2 and CB2 choose, if PIA 1's CB2 is on. And always, the single
+ *             bit in PIA 1's port B.
+ */
+static void _Sound(void) {
+    const int which = (coco.pia[0].side[PIA_A].c2 ? 1 : 0) | (coco.pia[0].side[PIA_B].c2 ? 2 : 0);
+    const int64_t now = CCONow();
+    int level = 0;
+    if (coco.pia[1].side[PIA_B].c2 && (coco.pia[1].side[PIA_B].control & 0x20)) {
+        if (which == 0) level = (PIAPins(&coco.pia[1],PIA_A) >> 2) * 3;
+        if (which == 1 && TPEIsMoving()) level = TPEIsHigh(now) ? 40 : 0;
+    }
+    if (coco.pia[1].side[PIA_B].direction & coco.pia[1].side[PIA_B].output & 2) level += 63;
+    AUDSetLevel(level,now);
+}
+
 static void _Output(PIA6821STATE *pia,int side,uint8_t pins) {
-    if (pia == &coco.pia[1] && side == PIA_B) coco.mode = pins & 0xF8;
+    if (pia != &coco.pia[1]) return;
+    if (side == PIA_B) coco.mode = pins & 0xF8; else TPERecord(pins >> 2,CCONow());
+    _Sound();
+}
+
+/**
+ * @brief      CA2 and CB2 : the tape's motor, and what is heard.
+ */
+static void _C2(PIA6821STATE *pia,int side,bool level) {
+    if (pia == &coco.pia[1] && side == PIA_A) TPESetMotor(level,CCONow());
+    _Sound();
 }
 
 static void _Interrupt(PIA6821STATE *pia) {
@@ -107,6 +138,7 @@ uint8_t CCOReadChip(uint16_t address) {
  */
 void CCOWriteChip(uint16_t address,uint8_t data) {
     if (address < 0xFF40) { PIAWrite(&coco.pia[(address >> 5) & 1],address & 3,data);return; }
+    if (address == 0xFF40) CRTSetBank(data);
     if (address < 0xFFC0 || address >= 0xFFE0) return;
     const uint16_t bit = 1 << ((address >> 1) & 15),was = coco.sam;
     coco.sam = (address & 1) ? (coco.sam | bit) : (coco.sam & ~bit);
@@ -121,7 +153,7 @@ void CCOWriteChip(uint16_t address,uint8_t data) {
 
 bool CCOInitialise(void) {
     for (int i = 0;i < 2;i++) {
-        coco.pia[i].input = _Input;coco.pia[i].output = _Output;coco.pia[i].interrupt = _Interrupt;
+        coco.pia[i].input = _Input;coco.pia[i].output = _Output;coco.pia[i].interrupt = _Interrupt;coco.pia[i].c2Output = _C2;
         for (int side = 0;side < 2;side++) coco.pia[i].side[side].c1 = true;
     }
     memset(coco.joystick,MIDDLE,sizeof(coco.joystick));
@@ -141,6 +173,7 @@ void CCOReset(void) {
     cocoMemory.rom[1] = roms[models[coco.model].high].data;
     memset(&cpu6809,0,sizeof(cpu6809));
     MEMReset();
+    CRTSetBank(0);
     CCOPressReset();
     VIDRedraw();
 }
@@ -151,9 +184,10 @@ void CCOReset(void) {
 static void KEEPINRAM(_BeginLine)(void) {
     static COCOLINE l;
     const COCOMODEL *m = &models[coco.model];
-    if (++lineNow >= m->lines) { lineNow = 0;isFrameDone = true;KEYUpdate(); }
+    if (++lineNow >= m->lines) { lineNow = 0;isFrameDone = true;KEYUpdate();TPEUpdate(); }
     const int first = m->firstLine;
     PIASetC1(&coco.pia[0],PIA_A,false);PIASetC1(&coco.pia[0],PIA_A,true);           // HS
+    if (CRTIsIn()) { PIASetC1(&coco.pia[1],PIA_B,false);PIASetC1(&coco.pia[1],PIA_B,true); } // A cartridge joins CART to the clock.
     if (lineNow == 0) PIASetC1(&coco.pia[0],PIA_B,true);                            // FS
     if (lineNow == first) VDGStart();
     if (lineNow == first + PICTURE_LINES) PIASetC1(&coco.pia[0],PIA_B,false);
@@ -166,6 +200,7 @@ static void KEEPINRAM(_BeginLine)(void) {
         VIDLine(&l);
     } else if (isPicture) VDGLine(NULL);
     owed += (coco.sam & SAM_FAST) ? COCO_LINE * 2 : COCO_LINE;
+    AUDAdvance(slowCycles);
     slowCycles += COCO_LINE;
 }
 
@@ -179,8 +214,11 @@ int KEEPINRAM(CCOExecute)(int cycles) {
     while (done < cycles) {
         if (owed <= 0) _BeginLine();
         if (owed <= 0) continue;
-        const int ran = CPUExecute(&cpu6809,(owed < cycles - done) ? owed : cycles - done);
+        const int asked = (owed < cycles - done) ? owed : cycles - done;
+        rest = owed - asked;
+        const int ran = CPUExecute(&cpu6809,asked);
         owed -= ran;done += ran;
+        rest = owed;cpu6809.remaining = 0;
         if (cpu6809.breakHit) break;
     }
     return done;

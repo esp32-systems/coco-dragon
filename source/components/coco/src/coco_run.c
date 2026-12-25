@@ -21,7 +21,7 @@
 #define SEEN_US         (16000)                                                     // Faster than real : drawn this often,
 #define LATE_US         (40000)                                                     // and when late, this often
 
-static int speed = 1;
+static int wanted = 1;
 static bool paused = false,drawNext = false;
 static uint32_t framesLeft = 0;                                                     // Paused, but run these first
 static uint64_t startTime = 0;                                                      // The next is due at the start,
@@ -41,7 +41,7 @@ static void _KeepInStep(uint64_t due,uint32_t frameTime) {
     uint64_t sync;
     uint32_t period;
     statistics.outOfStep = -1;
-    if (speed != 1 || !DSPGetSync(&sync,&period) || abs((int)period - (int)frameTime) > NEARLY_US) return;
+    if (wanted != 1 || !DSPGetSync(&sync,&period) || abs((int)period - (int)frameTime) > NEARLY_US) return;
     int late = (int)((int64_t)(due - sync) % (int)period) + BEFORE_US;              // How long after the ideal time
     late %= (int)period;
     if (late > (int)period / 2) late -= period;
@@ -57,10 +57,11 @@ static void _KeepInStep(uint64_t due,uint32_t frameTime) {
 static void _StartAgain(void) { startTime = COMClockMicroseconds();startClock = CCOClock(); }
 
 void CCOSetSpeed(int times) {
-    speed = (times < 0) ? 0 : (times > COCO_MAX_SPEED) ? COCO_MAX_SPEED : times;
+    wanted = (times < 0) ? 0 : (times > COCO_MAX_SPEED) ? COCO_MAX_SPEED : times;
     _StartAgain();
 }
-int CCOGetSpeed(void) { return speed; }
+int CCOGetSpeed(void) { return wanted; }
+bool CCOIsFlatOut(void) { return wanted == 0 || (TPEIsMoving() && TPEGetFast()); }
 
 void CCOPause(bool on) { paused = on;framesLeft = 0;_StartAgain(); }
 bool CCOIsPaused(void) { return paused; }
@@ -78,6 +79,9 @@ bool CCOUpdate(void) {
     const uint64_t now = COMClockMicroseconds();
     const uint32_t frameTime = CCOFrameTime();
     bool draw = true;
+    const int speed = CCOIsFlatOut() ? 0 : wanted;                 // (Tapes are slow.)
+    static int was = 1;
+    if (speed != was) { was = speed;_StartAgain(); }
     if (speed != 0) {
         uint64_t due = startTime + (CCOClock() - startClock) * 1000000 / CCOClockRate() / speed;
         if (now < due) return false;

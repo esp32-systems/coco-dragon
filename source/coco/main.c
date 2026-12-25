@@ -12,6 +12,10 @@
 //      Options, on the PC :
 //
 //          -model <name>       coco2 or dragon32
+//          -load <file>        A tape or cartridge (from the PC, not the storage), and start it
+//          -tape <path>        A tape on the storage. If it isn't there, it is an empty one
+//          -cart <path>        A cartridge on the storage
+//          -realtape           Tapes at their real speed
 //          -speed <n>          Run at n times the speed, 1-16 ; 0 is flat out
 //          -frames <n>         Run for n frames, then close
 //          -screenshot <file>  Save the display (a PPM file on the PC) when it closes
@@ -24,6 +28,7 @@
 #include "coco_machine.h"
 #include "control_module.h"
 #include "network_module.h"
+#include "input.h"
 #ifdef CPU_DEBUGGER
 #include "cpu_debugger.h"
 #endif
@@ -33,7 +38,7 @@
 
 #define FLAT_OUT_US     (14000)
 #define REPORT_FRAMES   (500)
-#define TYPE_AFTER      (150)                                                       // Frames, for BASIC to start
+#define MOST_LOADED     (4 * 1024 * 1024)
 
 static ROMFILE roms[COCO_ROMS + 1] = {                                              // In COCOROM's order. Which are needed depends on the model
     { "bas12.rom",0x2000,true },{ "extbas11.rom",0x2000,true },{ "dragon_data_ltd_1-0.ic18",0x2000,true },
@@ -43,7 +48,8 @@ static ROMFILE roms[COCO_ROMS + 1] = {                                          
 static int speed = -1;
 static uint32_t framesWanted = 0;
 static const char *pictureFile = NULL,*dumpFile = NULL;
-static char *typeText = NULL;
+static const char *typeText = NULL,*loadFile = NULL;
+static bool startsTape = false;                                                     // -load had one.
 
 #ifdef CPU_DEBUGGER
 static uint8_t *_Pointer(int cpu,uint16_t a) {
@@ -68,6 +74,7 @@ static void _Options(void) {
         #ifdef CPU_DEBUGGER
         if (strcmp(option,"-debug") == 0) DBGStartStopped();
         #endif
+        if (strcmp(option,"-realtape") == 0) TPESetFast(false);
         if (value == NULL) continue;
         if (strcmp(option,"-model") == 0) {
             int model = 0;
@@ -78,12 +85,27 @@ static void _Options(void) {
         if (strcmp(option,"-frames") == 0) framesWanted = atoi(value);
         if (strcmp(option,"-screenshot") == 0) pictureFile = value;
         if (strcmp(option,"-dump") == 0) dumpFile = value;
-        if (strcmp(option,"-type") == 0 && (typeText = strdup(value)) != NULL) {
-            char *to = typeText;
-            for (const char *p = value;*p != '\0';p++) if (p[0] == '\\' && p[1] == 'n') { *to++ = '\n';p++; } else *to++ = *p;
-            *to = '\0';
-        }
+        if (strcmp(option,"-type") == 0) typeText = value;
+        if (strcmp(option,"-load") == 0) loadFile = value;
+        if (strcmp(option,"-tape") == 0 && !TPEInsert(value) && !TPENew(value)) LOG("%s can't be used",value);
+        if (strcmp(option,"-cart") == 0 && !CRTInsert(value)) LOG("%s can't be used",value);
     }
+}
+
+/**
+ * @brief      -load : a tape or a cartridge, from the PC.
+ */
+static bool _Load(void) {
+    FILE *f = fopen(loadFile,"rb");
+    uint8_t *data = (f == NULL) ? NULL : malloc(MOST_LOADED);
+    const int size = (data == NULL) ? 0 : (int)fread(data,1,MOST_LOADED,f);
+    if (f != NULL) fclose(f);
+    if (size == 0) { free(data);LOG("%s can't be loaded",loadFile);return false; }
+    const char *name = strrchr(loadFile,'/'),*type = strrchr(loadFile,'.');
+    char where[FS_MAXFILENAMESIZE+1];
+    snprintf(where,sizeof(where),"/%s",(name == NULL) ? loadFile : name + 1);
+    startsTape = type != NULL && strcasecmp(type,".cas") == 0;
+    return startsTape ? TPEInsertData(where,data,size) : CRTInsertData(where,data,size);
 }
 
 static bool _SavePicture(void) {
@@ -126,12 +148,16 @@ int MAINPROGRAM(void) {
     if (!CCOInitialise()) { LOG("Not enough memory");return 1; }
     if (!ROMLoad("coco",roms,CTLUpdate)) return 1;
     CCOSetROMs(roms);
+    if (AUDInitialise(SNDGetSampleFrequency())) SNDSetSource(AUDFill);
+    INPInitialise();
     #ifdef CPU_DEBUGGER
     DBGSetMachine(&debugged);
     #endif
     _Options();
     if (!_CheckROMs()) return 1;
-    CCOReset();
+    if (loadFile != NULL && !_Load()) return 1;
+    if (startsTape) INPStartTape(); else INPRestart();
+    if (typeText != NULL) INPTypeWhenReady(typeText);
     if (speed >= 0) CCOSetSpeed(speed);
     LOG("CoCo started");
     COCOSTATISTICS *s = CCOGetStatistics(),last = *s;
@@ -139,8 +165,9 @@ int MAINPROGRAM(void) {
         const uint64_t from = COMClockMicroseconds();
         bool enough = false;
         CTLUpdate();
+        INPUpdate();
         while (CCOUpdate()) {
-            if (typeText != NULL && s->frames == TYPE_AFTER) KEYType(typeText);
+            INPFrame();
             enough = framesWanted != 0 && s->frames >= framesWanted;
             if (s->frames % REPORT_FRAMES == 0 && framesWanted == 0) {
                 LOG("%d%% busy, %d of %d drawn, %dus out of step",
@@ -148,11 +175,12 @@ int MAINPROGRAM(void) {
                     (int)(s->drawn - last.drawn),REPORT_FRAMES,s->outOfStep);
                 last = *s;
             }
-            if (enough || CCOGetSpeed() != 0 || COMClockMicroseconds() - from >= FLAT_OUT_US) break;
+            if (enough || !CCOIsFlatOut() || COMClockMicroseconds() - from >= FLAT_OUT_US) break;
         }
         if (enough) break;
         COMUpdate();
     }
+    TPESave();
     if (pictureFile != NULL && !_SavePicture()) return 1;
     if (dumpFile != NULL && !_SaveMemory()) return 1;
     return 0;

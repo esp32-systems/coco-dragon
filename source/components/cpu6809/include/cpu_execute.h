@@ -309,6 +309,7 @@ int KEEPINRAM(CPUExecute)(CPU6809STATE *cpu,int cycles) {
             op = FETCH(pc);pc++;
         }
         COST(cpuCosts[page][op]);
+        cpu->remaining = cycles;                                                    // So a chip can know when it is used.
 
         switch (cpuModes[page][op]) {                                               // Work out the effective address.
             case CPU_AM_INH:

@@ -36,6 +36,10 @@
 //      RESETKEY                    Press RESET
 //      RESET [<model>]             OK <n> : turn it off and on, perhaps as another (coco_machine.h's order)
 //      TYPE <text>                 Type it
+//      JOYSTICK <n> <bits>         Hold a joystick, 0 right or 1 left : 1 left, 2 right, 4 up, 8 down, 10 button
+//      TAPE [<name>]               OK <percent> <name> : the tape and where it is, or put one in (empty, if there isn't one), or -
+//      REWIND
+//      CARTRIDGE [<name>]          OK <name> : it, or put one in from the next reset, or - for none
 //      PAUSE, RESUME               Stop and start the CoCo
 //      RUN <frames>                Run that many frames, then pause
 //      SPEED [n]                   OK <n> : times real speed, 0 flat out
@@ -345,6 +349,31 @@ static void _Network(void) {
     _Reply("OK");_AddText(" %X ",NETGetState());strcat(reply,NETGetAddress());
 }
 
+static void _Joystick(void) {
+    uint32_t n,bits;
+    if (!_Number(1,&n) || !_Number(2,&bits) || n > 1 || bits > 0x1F) { _Error("arguments",0);return; }
+    KEYHoldJoystick(n,bits);
+    _Reply("OK");
+}
+
+static void _Tape(void) {
+    char name[FS_MAXFILENAMESIZE+1];
+    if (argumentCount > 1) {
+        if (!_Name(1,name)) { _Error("open",0);return; }
+        if (strcmp(name,"-") == 0) name[0] = '\0';
+        if (!TPEInsert(name) && !TPENew(name)) { _Error("open",0);return; }
+    }
+    _Reply("OK");_AddText(" %X ",TPEPercent());
+    _AddHex((const uint8_t *)TPEWhere(),strlen(TPEWhere()));
+}
+
+static void _Cartridge(void) {
+    char name[FS_MAXFILENAMESIZE+1];
+    if (argumentCount > 1 && (!_Name(1,name) || !CRTInsert((strcmp(name,"-") == 0) ? "" : name))) { _Error("open",0);return; }
+    _Reply("OK ");
+    _AddHex((const uint8_t *)CRTWhere(),strlen(CRTWhere()));
+}
+
 static void _Type(void) {
     int count = _Bytes(1,data,MAX_DATA - 1);
     if (count < 0) { _Error("arguments",0);return; }
@@ -478,6 +507,10 @@ static void _Execute(void) {
     else if (strcmp(word,"POKE") == 0) _Poke();
     else if (strcmp(word,"SOUND") == 0) _Sound();
     else if (strcmp(word,"TYPE") == 0) _Type();
+    else if (strcmp(word,"JOYSTICK") == 0) _Joystick();
+    else if (strcmp(word,"TAPE") == 0) _Tape();
+    else if (strcmp(word,"REWIND") == 0) { TPERewind();_Reply("OK"); }
+    else if (strcmp(word,"CARTRIDGE") == 0) _Cartridge();
     else if (strcmp(word,"RESETKEY") == 0) { CCOPressReset();_Reply("OK"); }
     else if (strcmp(word,"RESET") == 0) _Reset();
     else if (strcmp(word,"PAUSE") == 0) { CCOPause(true);CCODrawNextFrame();_Reply("OK"); }

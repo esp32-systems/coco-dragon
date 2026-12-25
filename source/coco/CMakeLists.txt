@@ -1,1 +1,1 @@
-idf_component_register(SRCS main.c REQUIRES components)
+idf_component_register(SRCS main.c input.c REQUIRES components)

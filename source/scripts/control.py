@@ -234,6 +234,7 @@ class Storage:
 
 FRAME_RATE = 14318180 / 16 / (262 * 57)                                         # 59.92 frames a second, for the CoCo. The Dragon is 49.97
 
+JOYSTICK = { "left":1,"right":2,"up":4,"down":8,"fire":16 }
 REGISTERS = [ "A","B","X","Y","U","S","DP","CC","PC" ]
 MODELS = [ "coco2","dragon32" ]                                                      # coco_machine.h's order
 
@@ -451,6 +452,11 @@ def Main():
   reset [model]                 turn it off and on, perhaps as another : coco2 or dragon32
   resetkey                      press the reset button
   sound                         what was played in the last 10ms
+  tape [name | -]               what tape is in, or change it (a new one, if it isn't there)
+  rewind                        the tape
+  cartridge [name | -]          what cartridge is in, or change it from the next reset (- for none)
+  joy <right | left> <moves> ...  move a joystick : up down left right fire, one after another. Those
+                                joined with + go together (left+fire)
   pause / resume                stop and start it
   run <frames>                  run that many frames, then pause
   profile [core] [lines]        where the board's time goes, by function or line, over 2 seconds
@@ -543,6 +549,25 @@ def Run(link,words,args):
     elif command == "resetkey":
         Need(words,0,0,"resetkey")
         link.Command("RESETKEY")
+    elif command == "tape":
+        Need(words,0,1,"tape [name | -]")
+        at,name = (link.Command("TAPE",*[ Name(w) for w in words ],timeout = 60).split(" ") + [""])[:2]
+        print("{0}, at {1}%".format(bytes.fromhex(name).decode("utf-8") or "No tape",int(at,16)))
+    elif command == "rewind":
+        Need(words,0,0,"rewind")
+        link.Command("REWIND")
+    elif command == "cartridge":
+        Need(words,0,1,"cartridge [name | -]")
+        print(bytes.fromhex(link.Command("CARTRIDGE",*[ Name(w) for w in words ],timeout = 60)).decode("utf-8") or "None")
+    elif command == "joy":
+        Need(words,2,99,"joy <right | left> <moves> ...")
+        for move in words[1:]:
+            names = move.lower().split("+")
+            if words[0] not in ("right","left") or any(n not in JOYSTICK for n in names): raise ControlError("joy <right | left> <" + " ".join(JOYSTICK) + ">")
+            link.Command("JOYSTICK",str(int(words[0] == "left")),"{0:X}".format(sum(JOYSTICK[n] for n in names)))
+            time.sleep(0.15)
+            link.Command("JOYSTICK",str(int(words[0] == "left")),"0")
+            time.sleep(0.03)
     elif command == "sound":
         Need(words,0,0,"sound")
         data = bytes.fromhex(link.Command("SOUND"))

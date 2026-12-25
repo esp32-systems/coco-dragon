@@ -9,7 +9,11 @@
 // *******************************************************************************************
 // *******************************************************************************************
 //
+//      The joysticks are here too.
+//
 //      Characters are where the PC's keyboard has them, but for those over the digits, which are the CoCo's.
+//
+//      Gamepads are the joysticks, the first the right one. So is the number pad, with 0 for its button.
 //
 //          Esc BREAK       Home CLEAR      Backspace, and the arrows, are the arrows       [ is @
 //
@@ -85,7 +89,31 @@ static int _Typed(void) {
 
 static void _Press(int key) { rows[key >> 3] |= 1 << (key & 7); }
 
+static struct { int across,down;bool button; } pads[2] = { { 32,32,false },{ 32,32,false } };
+static uint8_t held[2];
+
+void KEYSetJoystick(int n,int across,int down,bool button) { pads[n].across = across;pads[n].down = down;pads[n].button = button; }
+void KEYHoldJoystick(int n,uint8_t bits) { held[n] = bits; }
+
+static void _Joysticks(void) {
+    coco.buttons = 0;
+    for (int n = 0;n < 2;n++) {
+        uint8_t bits = held[n];
+        if (n == 0) {
+            if (KBDIsUSBKeyDown(KEY_KP4)) bits |= JOY_LEFT;
+            if (KBDIsUSBKeyDown(KEY_KP6)) bits |= JOY_RIGHT;
+            if (KBDIsUSBKeyDown(KEY_KP8)) bits |= JOY_UP;
+            if (KBDIsUSBKeyDown(KEY_KP2)) bits |= JOY_DOWN;
+            if (KBDIsUSBKeyDown(KEY_KP0)) bits |= JOY_BUTTON;
+        }
+        coco.joystick[n * 2] = (bits & JOY_LEFT) ? 0 : (bits & JOY_RIGHT) ? 63 : pads[n].across;
+        coco.joystick[n * 2 + 1] = (bits & JOY_UP) ? 0 : (bits & JOY_DOWN) ? 63 : pads[n].down;
+        if ((bits & JOY_BUTTON) || pads[n].button) coco.buttons |= 1 << n;
+    }
+}
+
 void KEYUpdate(void) {
+    _Joysticks();
     bool isShift = KBDIsUSBKeyDown(KEY_LEFTSHIFT) || KBDIsUSBKeyDown(KEY_RIGHTSHIFT);
     const bool wasShift = isShift;
     memset(rows,0,sizeof(rows));

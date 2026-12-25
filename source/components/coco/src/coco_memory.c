@@ -57,7 +57,8 @@ void MEMMap(void) {
     const int top = (has64K && !isAllRAM && (coco.sam & SAM_P1)) ? 0x8000 : 0;
     for (int i = 0;i < 4;i++) cocoMemory.read[i] = cocoMemory.write[i] = cocoMemory.ram + top + i * PAGE;
     for (int i = 4;i < 8;i++) {
-        cocoMemory.read[i] = (i < 6 && cocoMemory.rom[i - 4] != NULL) ? cocoMemory.rom[i - 4] : cocoMemory.nothing;
+        const uint8_t *rom = (i < 6) ? cocoMemory.rom[i - 4] : cocoMemory.cart[i - 6];
+        cocoMemory.read[i] = (rom != NULL) ? rom : cocoMemory.nothing;
         cocoMemory.write[i] = cocoMemory.nowhere;
         if (isAllRAM) cocoMemory.read[i] = has64K ? cocoMemory.ram + i * PAGE : cocoMemory.nothing;
         if (isAllRAM && has64K) cocoMemory.write[i] = cocoMemory.ram + i * PAGE;

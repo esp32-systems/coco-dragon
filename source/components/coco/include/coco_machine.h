@@ -43,7 +43,7 @@ typedef struct {
     uint8_t *ram;
     const uint8_t *read[8];                                                         // 8K each, but for the top page
     uint8_t *write[8];
-    const uint8_t *rom[2];
+    const uint8_t *rom[2],*cart[2];                                                 // 8K each. The cartridge's are at $C000 and $E000
     uint8_t *nothing,*nowhere;                                                      // Reads as $FF ; writes are lost
 } COCOMEMORY;
 
@@ -79,7 +79,8 @@ void CCOSetModel(int model);                                                    
 int CCOGetModel(void);
 void CCORunFrame(bool draw);
 int CCOExecute(int cycles);                                                         // Less than a frame, for the debugger
-int64_t CCOClock(void);                                                             // Slow cycles since the start
+int64_t CCOClock(void);                                                             // Slow cycles since the start, at the end of this line,
+int64_t CCONow(void);                                                               // and now, for a chip that the CPU is using
 int CCOClockRate(void);                                                             // and how many are in a second
 int CCOFrameTime(void);                                                             // Microseconds
 int CCOLine(void);
@@ -97,10 +98,38 @@ void VDGSetFont(const uint8_t *rom);                                            
 void VDGStart(void);                                                                // The first line of the picture is next
 void VDGLine(uint8_t *pixels);                                                      // 256 of them, on a word, or NULL to only count
 uint8_t VDGBorder(void);
+//      coco_sound.c
+bool AUDInitialise(int sampleRate);
+void AUDSetLevel(int level,int64_t now);                                            // 0-255, from now
+void AUDAdvance(int64_t now);
+void AUDFill(int16_t *stereo,int frames);
+//      coco_tape.c
+bool TPEInsert(const char *name);                                                   // A .cas file on the storage, or "" for none
+bool TPEInsertData(const char *name,uint8_t *data,int size);                        // Or one that has been read (freed here)
+bool TPENew(const char *name);                                                      // An empty one. The file is made when something is recorded
+const char *TPEWhere(void);
+int TPEPercent(void);
+void TPERewind(void);
+const char *TPECommand(void);                                                       // What to type to load what is on it
+void TPESetMotor(bool on,int64_t now);
+bool TPEIsMoving(void);
+bool TPEIsHigh(int64_t now);                                                        // The signal
+void TPERecord(int level,int64_t now);                                              // The DAC has changed : 0-63
+void TPEUpdate(void);                                                               // Each frame
+void TPESave(void);                                                                 // What was recorded
+void TPESetFast(bool on);                                                           // Flat out while the motor is on
+bool TPEGetFast(void);
+//      coco_cartridge.c
+bool CRTInsert(const char *name);                                                   // On the storage, or "" for none. It is there from the next reset
+bool CRTInsertData(const char *name,uint8_t *data,int size);                        // Or one that has been read (freed here)
+const char *CRTWhere(void);
+void CRTSetBank(uint8_t bank);                                                      // $FF40, for those over 16K
+bool CRTIsIn(void);
 //      coco_run.c
 bool CCOUpdate(void);                                                               // Run a frame, if it is time for one
 void CCOSetSpeed(int times);                                                        // 0 is flat out
 int CCOGetSpeed(void);
+bool CCOIsFlatOut(void);                                                            // It is, or a tape is loading
 void CCOPause(bool on);
 bool CCOIsPaused(void);
 void CCORunFrames(uint32_t frames);                                                 // Then pause
@@ -117,4 +146,7 @@ void VIDLine(const COCOLINE *l);
 void KEYUpdate(void);                                                               // Once a frame
 void KEYType(const char *text);
 bool KEYIsTyping(void);
+enum { JOY_LEFT = 1,JOY_RIGHT = 2,JOY_UP = 4,JOY_DOWN = 8,JOY_BUTTON = 16 };
+void KEYSetJoystick(int n,int across,int down,bool button);                         // From a gamepad : 0 the right one, 1 the left. 0-63
+void KEYHoldJoystick(int n,uint8_t bits);                                           // From control.py : JOY_xxx
 uint8_t KEYRows(uint8_t columns);                                                   // Port A's low 7 bits, for what port B has low
