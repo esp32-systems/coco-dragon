@@ -1,0 +1,163 @@
+// *******************************************************************************************
+// *******************************************************************************************
+//
+//      Name :      coco_machine.c
+//      Purpose :   The machine : its models, the PIAs, the SAM, and a frame
+//      Date :      25th December 2026
+//      Author :    Paul Robson (paul@robsons.org.uk) and claude.ai
+//
+// *******************************************************************************************
+// *******************************************************************************************
+//
+//      A line is 57 cycles of the slow clock. The 6847's HS is on PIA 0's CA1, and its FS, which is low from the end of the
+//      picture until the next frame, on CB1. PIA 0 makes IRQ, and PIA 1 FIRQ.
+//
+
+#include <stdio.h>
+#include <string.h>
+#include "common_module.h"
+#include "coco_machine.h"
+
+#define PICTURE_LINES   (192)
+#define BORDER_LINES    ((COCO_LINES - PICTURE_LINES) / 2)
+#define BORDER_WIDTH    ((COCO_WIDTH - 256) / 2)
+#define SAM_FAST        (0x1000)                                                    // R1
+#define MIDDLE          (32)                                                        // Of a joystick
+
+static const COCOMODEL models[MODELS] = {
+    { "coco2",64,false,14318180,262,38,ROM_EXTENDED,ROM_BASIC },
+    { "dragon32",32,true,14218000,312,63,ROM_DRAGON_LOW,ROM_DRAGON_HIGH }
+};
+
+COCO coco;
+static const ROMFILE *roms = NULL;
+static int nextModel = MODEL_COCO2,lineNow = 0,owed = 0;
+static int64_t slowCycles = 0;
+
+const COCOMODEL *CCOGetModelInfo(int model) { return &models[model]; }
+void CCOSetModel(int model) { if (model >= 0 && model < MODELS) nextModel = model; }
+int CCOGetModel(void) { return nextModel; }
+int64_t CCOClock(void) { return slowCycles; }
+int CCOClockRate(void) { return models[coco.model].crystal / 16; }
+int CCOFrameTime(void) { return (int)((int64_t)models[coco.model].lines * COCO_LINE * 1000000 / CCOClockRate()); }
+int CCOLine(void) { return lineNow; }
+
+void CCOSetROMs(const ROMFILE *files) { roms = files;VDGSetFont(files[ROM_VDG].data); }
+
+const char *CCOMissingROMs(int model) {
+    static char text[80];
+    text[0] = '\0';
+    const COCOROM needed[2] = { models[model].low,models[model].high };
+    for (int i = 0;i < 2;i++) if (roms[needed[i]].data == NULL) {
+        if (text[0] != '\0') strcat(text,", ");
+        strcat(text,roms[needed[i]].name);
+    }
+    return text;
+}
+
+// *******************************************************************************************
+//
+//                                        The PIAs
+//
+// *******************************************************************************************
+
+/**
+ * @brief      The joystick that CA2 and CB2 choose is higher than what the sound's DAC is making.
+ */
+static bool _Compare(void) {
+    const int which = (coco.pia[0].side[PIA_A].c2 ? 1 : 0) | (coco.pia[0].side[PIA_B].c2 ? 2 : 0);
+    return coco.joystick[which] >= (PIAPins(&coco.pia[1],PIA_A) >> 2);
+}
+
+static uint8_t _Input(PIA6821STATE *pia,int side) {
+    if (pia == &coco.pia[0]) {
+        if (side == PIA_B) return 0xFF;
+        return (KEYRows(PIAPins(pia,PIA_B)) & ~(coco.buttons & 3)) | (_Compare() ? 0x80 : 0);
+    }
+    if (side == PIA_A) return 0xFF;
+    const bool isSenseHigh = models[coco.model].isDragon || (PIAPins(&coco.pia[0],PIA_B) & 0x40);
+    return isSenseHigh ? 0xFE : 0xFA;                                               // Bit 2 says how much memory there is. Bit 0, not busy
+}
+
+static void _Output(PIA6821STATE *pia,int side,uint8_t pins) {
+    if (pia == &coco.pia[1] && side == PIA_B) coco.mode = pins & 0xF8;
+}
+
+static void _Interrupt(PIA6821STATE *pia) {
+    const bool isOn = PIAIRQ(pia,PIA_A) || PIAIRQ(pia,PIA_B);
+    if (pia == &coco.pia[0]) CPUSetIRQ(&cpu6809,isOn); else CPUSetFIRQ(&cpu6809,isOn);
+}
+
+uint8_t CCOReadChip(uint16_t address) {
+    if (address < 0xFF40) return PIARead(&coco.pia[(address >> 5) & 1],address & 3);
+    return (address >= 0xFFE0) ? MEMPeek(address) : 0xFF;
+}
+
+/**
+ * @brief      The SAM's bits are each two addresses : an even one clears it, an odd one sets it.
+ */
+void CCOWriteChip(uint16_t address,uint8_t data) {
+    if (address < 0xFF40) { PIAWrite(&coco.pia[(address >> 5) & 1],address & 3,data);return; }
+    if (address < 0xFFC0 || address >= 0xFFE0) return;
+    const uint16_t bit = 1 << ((address >> 1) & 15),was = coco.sam;
+    coco.sam = (address & 1) ? (coco.sam | bit) : (coco.sam & ~bit);
+    if ((coco.sam ^ was) & 0xE400) MEMMap();
+}
+
+// *******************************************************************************************
+//
+//                                    Reset, and a frame
+//
+// *******************************************************************************************
+
+bool CCOInitialise(void) {
+    for (int i = 0;i < 2;i++) {
+        coco.pia[i].input = _Input;coco.pia[i].output = _Output;coco.pia[i].interrupt = _Interrupt;
+        for (int side = 0;side < 2;side++) coco.pia[i].side[side].c1 = true;
+    }
+    memset(coco.joystick,MIDDLE,sizeof(coco.joystick));
+    return MEMInitialise() && VIDInitialise();
+}
+
+void CCOPressReset(void) {
+    coco.sam = 0;MEMMap();
+    PIAReset(&coco.pia[0]);PIAReset(&coco.pia[1]);
+    CPUReset(&cpu6809);
+    owed = 0;
+}
+
+void CCOReset(void) {
+    coco.model = nextModel;
+    cocoMemory.rom[0] = roms[models[coco.model].low].data;
+    cocoMemory.rom[1] = roms[models[coco.model].high].data;
+    memset(&cpu6809,0,sizeof(cpu6809));
+    MEMReset();
+    CCOPressReset();
+    VIDRedraw();
+}
+
+void KEEPINRAM(CCORunFrame)(bool draw) {
+    static COCOLINE l;
+    const COCOMODEL *m = &models[coco.model];
+    const uint64_t before = cpu6809.totalCycles;
+    const int first = m->firstLine;
+    KEYUpdate();
+    for (lineNow = 0;lineNow < m->lines;lineNow++) {
+        PIASetC1(&coco.pia[0],PIA_A,false);PIASetC1(&coco.pia[0],PIA_A,true);       // HS
+        if (lineNow == 0) PIASetC1(&coco.pia[0],PIA_B,true);                        // FS
+        if (lineNow == first) VDGStart();
+        if (lineNow == first + PICTURE_LINES) PIASetC1(&coco.pia[0],PIA_B,false);
+        const bool isPicture = lineNow >= first && lineNow < first + PICTURE_LINES;
+        const int shown = lineNow - (first - BORDER_LINES);
+        if (draw && shown >= 0 && shown < COCO_LINES) {
+            l.line = shown;
+            memset(l.pixels,VDGBorder(),COCO_WIDTH);
+            if (isPicture) VDGLine(l.pixels + BORDER_WIDTH);
+            VIDLine(&l);
+        } else if (isPicture) VDGLine(NULL);
+        owed += (coco.sam & SAM_FAST) ? COCO_LINE * 2 : COCO_LINE;
+        if (owed > 0) owed -= CPUExecute(&cpu6809,owed);
+        slowCycles += COCO_LINE;
+    }
+    CCOGetStatistics()->cycles += cpu6809.totalCycles - before;
+}

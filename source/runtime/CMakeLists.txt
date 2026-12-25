@@ -51,7 +51,7 @@ add_compile_options(-Wall -Wno-unused-variable -Wno-unused-function -Werror -Wno
 include_directories(include)
 set(LIBDIR ${ROOTDIR}/components)
 include_directories(${LIBDIR}/include)
-foreach(part common display usb keyboard hid sound storage roms network cpu6809 pia6821)
+foreach(part common display usb keyboard hid sound storage roms network cpu6809 pia6821 coco control)
     include_directories(${LIBDIR}/${part}/include)
 endforeach()
 
@@ -95,6 +95,8 @@ file(GLOB_RECURSE SHARED_LIB
     "${LIBDIR}/hid/src/*.c"
     "${LIBDIR}/roms/src/*.c"
     "${LIBDIR}/pia6821/src/*.c"
+    "${LIBDIR}/coco/src/*.c"
+    "${LIBDIR}/control/src/*.c"
     "${LIBDIR}/cpu6809/src/*.c"
     "${LIBDIR}/network/src/network.c")
 if (CPU_DEBUGGER)
