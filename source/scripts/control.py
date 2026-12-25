@@ -236,7 +236,7 @@ FRAME_RATE = 14318180 / 16 / (262 * 57)                                         
 
 JOYSTICK = { "left":1,"right":2,"up":4,"down":8,"fire":16 }
 REGISTERS = [ "A","B","X","Y","U","S","DP","CC","PC" ]
-MODELS = [ "coco2","dragon32" ]                                                      # coco_machine.h's order
+MODELS = [ "coco2","dragon32","dragon64" ]                                                      # coco_machine.h's order
 
 #
 #       Keys, by name, as their USB codes. SHIFT, CTRL, ALT and WIN are bits of a byte.
@@ -449,7 +449,8 @@ def Main():
   mkdir <dir>                   make a directory
   roms [local dir]              put the ROMs in /roms/coco (from build/roms/coco)
 
-  reset [model]                 turn it off and on, perhaps as another : coco2 or dragon32
+  reset [model]                 turn it off and on, perhaps as another : coco2, dragon32 or
+                                dragon64
   resetkey                      press the reset button
   sound                         what was played in the last 10ms
   tape [name | -]               what tape is in, or change it (a new one, if it isn't there)

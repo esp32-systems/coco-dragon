@@ -39,7 +39,8 @@ static COCOLINE *seen;                                                          
 //      From MAME's mc6847.cpp : measured, in VDG_xxx's order
 //
 static const uint32_t colours[VDG_COLOURS] = {
-    0x30D200,0xC1E500,0x4C3AB4,0x9A3236,0xBFC8AD,0x41AF71,0xC84EF0,0xD47F00,0x263016,0x007C00,0x6B2700,0xFFB700
+    0x30D200,0xC1E500,0x4C3AB4,0x9A3236,0xBFC8AD,0x41AF71,0xC84EF0,0xD47F00,0x263016,0x007C00,0x6B2700,0xFFB700,
+    0x1A6BFF,0xFF5A20                                                              // (These two are from pictures of televisions.)
 };
 
 static void *_Allocate(int size,bool internal) {

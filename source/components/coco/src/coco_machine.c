@@ -25,11 +25,13 @@
 #define BORDER_LINES    ((COCO_LINES - PICTURE_LINES) / 2)
 #define BORDER_WIDTH    ((COCO_WIDTH - 256) / 2)
 #define SAM_FAST        (0x1000)                                                    // R1
+#define ACIA_EMPTY      (0x10)                                                      // It has sent everything.
 #define MIDDLE          (32)                                                        // Of a joystick
 
 static const COCOMODEL models[MODELS] = {
     { "coco2",64,false,14318180,262,38,ROM_EXTENDED,ROM_BASIC },
-    { "dragon32",32,true,14218000,312,63,ROM_DRAGON_LOW,ROM_DRAGON_HIGH }
+    { "dragon32",32,true,14218000,312,63,ROM_DRAGON_LOW,ROM_DRAGON_HIGH },
+    { "dragon64",64,true,14218000,312,63,ROM_DRAGON64,ROM_DRAGON64 }
 };
 
 COCO coco;
@@ -38,6 +40,7 @@ static int nextModel = MODEL_COCO2,lineNow = 0,owed = 0;
 static int64_t slowCycles = 0;
 static int rest = 0;                                                                // Of the line, after what CPUExecute() was asked for
 static bool isDrawn = false,isFrameDone = false;
+static uint8_t acia[4];                                                             // The Dragon 64's 6551, with nothing connected
 static bool isAllNew = false;                                                       // The CPU has forgotten its lines
 
 const COCOMODEL *CCOGetModelInfo(int model) { return &models[model]; }
@@ -52,13 +55,13 @@ int CCOClockRate(void) { return models[coco.model].crystal / 16; }
 int CCOFrameTime(void) { return (int)((int64_t)models[coco.model].lines * COCO_LINE * 1000000 / CCOClockRate()); }
 int CCOLine(void) { return lineNow; }
 
-void CCOSetROMs(const ROMFILE *files) { roms = files;VDGSetFont(files[ROM_VDG].data); }
+void CCOSetROMs(const ROMFILE *files) { roms = files;VDGSetFont(files[ROM_VDG].data);VDGSetFalseColours(VDGGetFalseColours()); }
 
 const char *CCOMissingROMs(int model) {
     static char text[80];
     text[0] = '\0';
     const COCOROM needed[2] = { models[model].low,models[model].high };
-    for (int i = 0;i < 2;i++) if (roms[needed[i]].data == NULL) {
+    for (int i = 0;i < 2;i++) if (roms[needed[i]].data == NULL && (i == 0 || needed[1] != needed[0])) {
         if (text[0] != '\0') strcat(text,", ");
         strcat(text,roms[needed[i]].name);
     }
@@ -105,9 +108,24 @@ static void _Sound(void) {
     AUDSetLevel(level,now);
 }
 
+/**
+ * @brief      The ROMs. The Dragon 64 has one for its 32K mode, and one that is copied to the top of memory for 64K, chosen by
+ *             PIA 1's PB2, if it is an output.
+ */
+static void _ChooseROM(void) {
+    const COCOMODEL *m = &models[coco.model];
+    const PIA6821SIDE *b = &coco.pia[1].side[PIA_B];
+    const bool isOther = coco.model == MODEL_DRAGON64 && (b->direction & 4) && !(b->output & 4) && roms[ROM_DRAGON64_RAM].data != NULL;
+    const uint8_t *low = roms[isOther ? ROM_DRAGON64_RAM : m->low].data;
+    const uint8_t *high = (m->low == m->high && low != NULL) ? low + 0x2000 : roms[m->high].data;
+    if (low == cocoMemory.rom[0] && high == cocoMemory.rom[1]) return;
+    cocoMemory.rom[0] = low;cocoMemory.rom[1] = high;
+    MEMMap();
+}
+
 static void _Output(PIA6821STATE *pia,int side,uint8_t pins) {
     if (pia != &coco.pia[1]) return;
-    if (side == PIA_B) coco.mode = pins & 0xF8; else TPERecord(pins >> 2,CCONow());
+    if (side == PIA_B) { coco.mode = pins & 0xF8;if (coco.model == MODEL_DRAGON64) _ChooseROM(); } else TPERecord(pins >> 2,CCONow());
     _Sound();
 }
 
@@ -129,6 +147,7 @@ static void _Interrupt(PIA6821STATE *pia) {
 }
 
 uint8_t CCOReadChip(uint16_t address) {
+    if (coco.model == MODEL_DRAGON64 && address < 0xFF20 && (address & 4)) return ((address & 3) == 1) ? ACIA_EMPTY : ((address & 3) == 0) ? 0 : acia[address & 3];
     if (address < 0xFF40) return PIARead(&coco.pia[(address >> 5) & 1],address & 3);
     if (address < 0xFF60 && DSKIsFitted()) return DSKRead(address,CCONow());
     return (address >= 0xFFE0) ? MEMPeek(address) : 0xFF;
@@ -138,6 +157,7 @@ uint8_t CCOReadChip(uint16_t address) {
  * @brief      The SAM's bits are each two addresses : an even one clears it, an odd one sets it.
  */
 void CCOWriteChip(uint16_t address,uint8_t data) {
+    if (coco.model == MODEL_DRAGON64 && address < 0xFF20 && (address & 4)) { acia[address & 3] = data;return; }
     if (address < 0xFF40) { PIAWrite(&coco.pia[(address >> 5) & 1],address & 3,data);return; }
     if (address < 0xFF60 && DSKIsFitted()) { DSKWrite(address,data,CCONow());return; }
     if (address == 0xFF40) CRTSetBank(data);
@@ -171,8 +191,8 @@ void CCOPressReset(void) {
 
 void CCOReset(void) {
     coco.model = nextModel;
-    cocoMemory.rom[0] = roms[models[coco.model].low].data;
-    cocoMemory.rom[1] = roms[models[coco.model].high].data;
+    _ChooseROM();
+    acia[2] = acia[3] = 0;
     memset(&cpu6809,0,sizeof(cpu6809));
     MEMReset();
     DSKReset();

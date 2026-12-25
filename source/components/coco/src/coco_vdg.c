@@ -79,6 +79,41 @@ static const uint32_t masks[16] = {
 #define FOUR(c)         ((c) * 0x01010101u)
 #define NIBBLE(n,on,off) ((off) ^ (masks[n] & ((on) ^ (off))))
 
+//
+//      On an NTSC television two pixels are one cycle of the colour, so in the mode with 256, in white, one alone is blue or
+//      red, by whether it is odd. Which is which changes each time that a real one is turned on, and many games ask.
+//      For each four pixels, with the ones each side : the four colours.
+//
+static uint32_t falseColours[64];
+static int whichWay = 1;
+
+void VDGSetFalseColours(int which) {
+    whichWay = which;
+    for (int n = 0;n < 64;n++) {
+        uint8_t to[4];
+        for (int x = 0;x < 4;x++) {
+            const int left = (n >> (5 - x)) & 1,here = (n >> (4 - x)) & 1,right = (n >> (3 - x)) & 1;
+            const int odd = (here ? x : x + 1) & 1;
+            const bool isWhite = here && (left || right),isBlack = !here && !(left && right);
+            to[x] = isWhite ? VDG_BUFF : isBlack ? VDG_BLACK : (odd == (which == 1)) ? VDG_FALSE_BLUE : VDG_FALSE_RED;
+        }
+        memcpy(&falseColours[n],to,4);
+    }
+}
+int VDGGetFalseColours(void) { return whichWay; }
+
+static void KEEPINRAM(_FalseLine)(uint32_t *to,int bytes) {
+    uint32_t bits = 0;                                                              // The last pixel, then these 8, then the next byte
+    uint8_t d = cocoMemory.ram[address];
+    for (int i = 1;i <= bytes;i++) {
+        const uint8_t next = (i < bytes) ? cocoMemory.ram[(uint16_t)(address + i)] : 0;
+        bits = (bits << 8) | d;
+        const uint32_t all = (bits << 1) | (next >> 7);                             // Bit 9 is the last, 8-1 these, and 0 the next.
+        *to++ = falseColours[(all >> 4) & 63];*to++ = falseColours[all & 63];
+        d = next;
+    }
+}
+
 static void KEEPINRAM(_Text)(uint32_t *to,const uint8_t *from,int count) {
     const bool isOther = (coco.mode & OTHER_COLOURS) != 0,isSix = (coco.mode & SEMIGRAPHICS6) != 0;
     const uint32_t textOn = FOUR(isOther ? VDG_TEXT_ORANGE : VDG_GREEN),textOff = FOUR(isOther ? VDG_DARK_ORANGE : VDG_DARK_GREEN);
@@ -113,6 +148,7 @@ void KEEPINRAM(VDGLine)(uint8_t *to) {
             const uint8_t base = isOther ? VDG_BUFF : VDG_GREEN;
             const uint32_t on = FOUR(base),off = FOUR(VDG_BLACK);
             uint32_t *out = (uint32_t *)to;
+            if (mode == 7 && isOther && whichWay != 0 && !CCOGetModelInfo(coco.model)->isDragon) { _FalseLine(out,32);goto done; }
             for (int i = 0;i < bytes;i++) {
                 const uint8_t d = cocoMemory.ram[(uint16_t)(address + i)];
                 if (isTwo && width == 1) {
@@ -127,6 +163,7 @@ void KEEPINRAM(VDGLine)(uint8_t *to) {
             }
         }
     }
+done:
     if (++repeats >= samLines[v]) { repeats = 0;address += samBytes[v]; }
     if (++row == ROWS) row = 0;
 }

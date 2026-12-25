@@ -28,9 +28,9 @@
 #define COCO_SHIFT      (55)                                                        // A key : its column (PB) + 8 x its row (PA), as the CoCo has them
 
 //      The ROMs, in the order that CCOSetROMs() has them
-typedef enum { ROM_BASIC,ROM_EXTENDED,ROM_DRAGON_LOW,ROM_DRAGON_HIGH,ROM_VDG,ROM_DISK,ROM_DRAGON_DOS,COCO_ROMS } COCOROM;
+typedef enum { ROM_BASIC,ROM_EXTENDED,ROM_DRAGON_LOW,ROM_DRAGON_HIGH,ROM_VDG,ROM_DISK,ROM_DRAGON_DOS,ROM_DRAGON64,ROM_DRAGON64_RAM,COCO_ROMS } COCOROM;
 
-enum { MODEL_COCO2,MODEL_DRAGON32,MODELS };
+enum { MODEL_COCO2,MODEL_DRAGON32,MODEL_DRAGON64,MODELS };
 
 typedef struct {
     const char *name;
@@ -38,7 +38,7 @@ typedef struct {
     bool isDragon;                                                                  // Its keyboard is wired differently, and it is 50Hz
     int crystal;                                                                    // Hz. The slow clock is a 16th of it
     int lines,firstLine;                                                            // In a frame, and the picture's first
-    COCOROM low,high;                                                               // 8K at $8000, and at $A000
+    COCOROM low,high;                                                               // 8K at $8000, and at $A000. If they are the same, it is 16K
 } COCOMODEL;
 
 typedef struct {
@@ -96,11 +96,13 @@ void MEMMap(void);                                                              
 uint8_t MEMPeek(uint16_t address);                                                  // As the CPU sees it, but not the chips
 void MEMPoke(uint16_t address,uint8_t data);                                        // RAM, whatever is over it
 //      coco_vdg.c
-enum { VDG_GREEN,VDG_YELLOW,VDG_BLUE,VDG_RED,VDG_BUFF,VDG_CYAN,VDG_MAGENTA,VDG_ORANGE,VDG_BLACK,VDG_DARK_GREEN,VDG_DARK_ORANGE,VDG_TEXT_ORANGE,VDG_COLOURS };
+enum { VDG_GREEN,VDG_YELLOW,VDG_BLUE,VDG_RED,VDG_BUFF,VDG_CYAN,VDG_MAGENTA,VDG_ORANGE,VDG_BLACK,VDG_DARK_GREEN,VDG_DARK_ORANGE,VDG_TEXT_ORANGE,VDG_FALSE_BLUE,VDG_FALSE_RED,VDG_COLOURS };
 void VDGSetFont(const uint8_t *rom);                                                // The chip's own (280 bytes), or NULL for ours
 void VDGStart(void);                                                                // The first line of the picture is next
 void VDGLine(uint8_t *pixels);                                                      // 256 of them, on a word, or NULL to only count
 uint8_t VDGBorder(void);
+void VDGSetFalseColours(int which);                                                 // 0 none, 1 or 2 which way round
+int VDGGetFalseColours(void);
 //      coco_sound.c
 bool AUDInitialise(int sampleRate);
 void AUDSetLevel(int level,int64_t now);                                            // 0-255, from now
