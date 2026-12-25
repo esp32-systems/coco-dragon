@@ -18,4 +18,4 @@ Not started. It comes after `bbc-master`, `amstrad-cpc` and `apple-ii`.
 
 | Question | What was done meanwhile |
 | --- | --- |
-| The ROMs : only Disk BASIC 1.1 (`disk11.rom`) is here | The owner was asked for `coco`, `coco2b`, `coco3`, `dragon32` and `dragon64` |
+| The Dragon's ROMs | The owner was asked for `dragon32` and `dragon64`. All the CoCo's are here, in `build/roms/coco`, exactly as MAME has them |
