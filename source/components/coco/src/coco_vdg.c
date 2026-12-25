@@ -69,24 +69,30 @@ uint8_t VDGBorder(void) {
     return (coco.mode & OTHER_COLOURS) ? VDG_BUFF : VDG_GREEN;
 }
 
-static uint8_t *_Text(uint8_t *to,uint8_t d) {
-    uint8_t bits,on,off = VDG_BLACK;
-    if (d & 0x80) {
-        if (coco.mode & SEMIGRAPHICS6) {                                            // 2 x 3 blocks
-            on = ((coco.mode & OTHER_COLOURS) ? VDG_BUFF : VDG_GREEN) + ((d >> 6) & 3);
-            bits = d >> ((2 - row / 4) * 2);
-        } else {                                                                    // 2 x 2
-            on = (d >> 4) & 7;
-            bits = d >> ((row < 6) ? 2 : 0);
+//
+//      Four pixels at a time : each bit of a nibble, as a byte of a word (the first pixel is the lowest).
+//
+static const uint32_t masks[16] = {
+    0x00000000,0xFF000000,0x00FF0000,0xFFFF0000,0x0000FF00,0xFF00FF00,0x00FFFF00,0xFFFFFF00,
+    0x000000FF,0xFF0000FF,0x00FF00FF,0xFFFF00FF,0x0000FFFF,0xFF00FFFF,0x00FFFFFF,0xFFFFFFFF
+};
+#define FOUR(c)         ((c) * 0x01010101u)
+#define NIBBLE(n,on,off) ((off) ^ (masks[n] & ((on) ^ (off))))
+
+static void KEEPINRAM(_Text)(uint32_t *to,const uint8_t *from,int count) {
+    const bool isOther = (coco.mode & OTHER_COLOURS) != 0,isSix = (coco.mode & SEMIGRAPHICS6) != 0;
+    const uint32_t textOn = FOUR(isOther ? VDG_TEXT_ORANGE : VDG_GREEN),textOff = FOUR(isOther ? VDG_DARK_ORANGE : VDG_DARK_GREEN);
+    const int shift = isSix ? (2 - row / 4) * 2 : (row < 6) ? 2 : 0;
+    for (int i = 0;i < count;i++,to += 2) {
+        const uint8_t d = from[i];
+        if (d & 0x80) {                                                             // Blocks : 2 x 2, or 2 x 3
+            const uint32_t on = FOUR(isSix ? (isOther ? VDG_BUFF : VDG_GREEN) + ((d >> 6) & 3) : (d >> 4) & 7),off = FOUR(VDG_BLACK);
+            to[0] = ((d >> shift) & 2) ? on : off;to[1] = ((d >> shift) & 1) ? on : off;
+        } else {
+            const uint8_t bits = font[d & 0x3F][row] ^ ((d & 0x40) ? 0xFF : 0);
+            to[0] = NIBBLE(bits >> 4,textOn,textOff);to[1] = NIBBLE(bits & 15,textOn,textOff);
         }
-        bits = ((bits & 2) ? 0xF0 : 0) | ((bits & 1) ? 0x0F : 0);
-    } else {
-        const bool isOther = (coco.mode & OTHER_COLOURS) != 0;
-        on = isOther ? VDG_TEXT_ORANGE : VDG_GREEN;off = isOther ? VDG_DARK_ORANGE : VDG_DARK_GREEN;
-        bits = font[d & 0x3F][row] ^ ((d & 0x40) ? 0xFF : 0);
     }
-    for (int i = 0x80;i != 0;i >>= 1) *to++ = (bits & i) ? on : off;
-    return to;
 }
 
 /**
@@ -97,18 +103,26 @@ void KEEPINRAM(VDGLine)(uint8_t *to) {
     const int v = coco.sam & 7,mode = (coco.mode >> 4) & 7;
     if (to != NULL) {
         if (!(coco.mode & GRAPHICS)) {
-            for (int i = 0;i < 32;i++) to = _Text(to,cocoMemory.ram[(uint16_t)(address + i)]);
+            const int first = (address > 0xFFE0) ? 0x10000 - address : 32;          // (It can go round.)
+            _Text((uint32_t *)to,cocoMemory.ram + address,first);
+            if (first < 32) _Text((uint32_t *)to + first * 2,cocoMemory.ram,32 - first);
         } else {
             const bool isTwo = (mode & 1) != 0,isOther = (coco.mode & OTHER_COLOURS) != 0;
             const int bytes = (mode == 0 || (isTwo && mode != 7)) ? 16 : 32;
             const int width = (isTwo ? 1 : 2) * (32 / bytes);                       // Of a pixel
             const uint8_t base = isOther ? VDG_BUFF : VDG_GREEN;
+            const uint32_t on = FOUR(base),off = FOUR(VDG_BLACK);
+            uint32_t *out = (uint32_t *)to;
             for (int i = 0;i < bytes;i++) {
                 const uint8_t d = cocoMemory.ram[(uint16_t)(address + i)];
-                if (isTwo) {
-                    for (int b = 0x80;b != 0;b >>= 1) for (int n = 0;n < width;n++) *to++ = (d & b) ? base : VDG_BLACK;
+                if (isTwo && width == 1) {
+                    out[0] = NIBBLE(d >> 4,on,off);out[1] = NIBBLE(d & 15,on,off);out += 2;
+                } else if (isTwo) {                                                 // Each bit twice
+                    for (int s = 6;s >= 0;s -= 2) { const int two = (d >> s) & 3;*out++ = NIBBLE((two & 2) * 6 | (two & 1) * 3,on,off); }
+                } else if (width == 4) {
+                    for (int s = 6;s >= 0;s -= 2) *out++ = FOUR(base + ((d >> s) & 3));
                 } else {
-                    for (int s = 6;s >= 0;s -= 2) for (int n = 0;n < width;n++) *to++ = base + ((d >> s) & 3);
+                    for (int s = 4;s >= 0;s -= 4) *out++ = (base + ((d >> (s + 2)) & 3)) * 0x0101u | (base + ((d >> s) & 3)) * 0x01010000u;
                 }
             }
         }

@@ -33,6 +33,7 @@ COCO coco;
 static const ROMFILE *roms = NULL;
 static int nextModel = MODEL_COCO2,lineNow = 0,owed = 0;
 static int64_t slowCycles = 0;
+static bool isAllNew = false;                                                       // The CPU has forgotten its lines
 
 const COCOMODEL *CCOGetModelInfo(int model) { return &models[model]; }
 void CCOSetModel(int model) { if (model >= 0 && model < MODELS) nextModel = model; }
@@ -84,7 +85,11 @@ static void _Output(PIA6821STATE *pia,int side,uint8_t pins) {
 }
 
 static void _Interrupt(PIA6821STATE *pia) {
+    static bool was[2];                                                             // (Setting a line is slow, and HS is every line.)
     const bool isOn = PIAIRQ(pia,PIA_A) || PIAIRQ(pia,PIA_B);
+    const int n = pia - coco.pia;
+    if (was[n] == isOn && !isAllNew) return;
+    was[n] = isOn;
     if (pia == &coco.pia[0]) CPUSetIRQ(&cpu6809,isOn); else CPUSetFIRQ(&cpu6809,isOn);
 }
 
@@ -121,7 +126,7 @@ bool CCOInitialise(void) {
 
 void CCOPressReset(void) {
     coco.sam = 0;MEMMap();
-    PIAReset(&coco.pia[0]);PIAReset(&coco.pia[1]);
+    isAllNew = true;PIAReset(&coco.pia[0]);PIAReset(&coco.pia[1]);isAllNew = false;
     CPUReset(&cpu6809);
     owed = 0;
 }

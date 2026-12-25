@@ -25,19 +25,20 @@ Each is done on the PC and builds for the board, and is committed when it is don
 
 - [x] The framework from `atari-8-bit`, renamed. `testdisplay` builds for the PC and the board, with no warnings.
 - [x] The 6809 and the PIA from `waiting/dragon-beta`, and their tests pass here. (They need `lwasm`, which isn't on this PC : the programs it had assembled there were used.)
-- [ ] `testdisplay` seen on the board.
-- [ ] The 6809's speed in the real memory map on the board. The aim is under 25% of core 0.
+- [x] The board's display : seen with the machine itself, instead of `testdisplay`.
+- [x] The 6809's speed in the real memory map on the board : the whole CoCo 2 is 24.1% of core 0, and the Dragon 32 21.9%, at full speed. The aim is under 25%.
 
 ### 2. The CoCo 2 and Dragon 32 to their prompts
 
-- [ ] `components/coco` : memory by the SAM, the two PIAs, the ROMs of the chosen model, interrupts, a frame.
-- [ ] `control` put back in both `CMakeLists.txt` lists, with this machine's commands. The debugger.
-- [ ] The 6847 : text and semigraphics first. The keyboard, wired as each has it.
-- [ ] **Done when** a line of BASIC that is typed runs, on a CoCo 2 and a Dragon 32.
+- [x] `components/coco` : memory by the SAM, the two PIAs, the ROMs of the chosen model, interrupts, a frame.
+- [x] `control` put back in both `CMakeLists.txt` lists, with this machine's commands.
+- [ ] The debugger.
+- [x] The 6847 : text, semigraphics and all the graphics modes. The keyboard, wired as each has it.
+- [x] **Done when** a line of BASIC that is typed runs, on a CoCo 2 and a Dragon 32. (On the PC and the board.)
 
 ### 3. The rest of the CoCo 1, 2 and the Dragons
 
-- [ ] All of the 6847's modes, with NTSC's false colours. The 6 bit sound, the joysticks, the cassette and `.cas` files. Cartridges.
+- [ ] NTSC's false colours. The 6 bit sound, the joysticks, the cassette and `.cas` files. Cartridges.
 - [ ] The WD1773 and WD2797, and `.dsk` files. The Dragon 64's memory and serial chip.
 - [ ] **Done when** 20 programs from the owner's files do as they do in MAME.
 
@@ -59,3 +60,8 @@ From MAME's drivers, to be checked when `hardware.md` is written. The CPU's cloc
 | Dragon 32 and 64 | 14.218MHz | 0.889MHz | 312 | 50 |
 
 MAME is on this PC, to compare with.
+
+## Put off till later
+
+- The 6847's own characters (`mc6847_charset.bin`, 280 bytes) aren't on this PC. The ones here were drawn for this, and the file is used if it is with the ROMs.
+- The SAM's "address dependent" speed (`$FFD7`) runs at the slow speed. Its fast speed (`$FFD9`) works.

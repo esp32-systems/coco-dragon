@@ -60,7 +60,7 @@ extern COCO coco;
 extern COCOMEMORY cocoMemory;
 extern CPU6809STATE cpu6809;
 
-typedef struct { uint8_t line,pixels[COCO_WIDTH]; } COCOLINE;
+typedef struct { uint32_t line;uint8_t pixels[COCO_WIDTH]; } COCOLINE;               // (The pixels are written in words.)
 
 typedef struct {
     uint64_t cycles,busy;                                                           // CPU cycles, and microseconds
@@ -94,7 +94,7 @@ void MEMPoke(uint16_t address,uint8_t data);                                    
 enum { VDG_GREEN,VDG_YELLOW,VDG_BLUE,VDG_RED,VDG_BUFF,VDG_CYAN,VDG_MAGENTA,VDG_ORANGE,VDG_BLACK,VDG_DARK_GREEN,VDG_DARK_ORANGE,VDG_TEXT_ORANGE,VDG_COLOURS };
 void VDGSetFont(const uint8_t *rom);                                                // The chip's own (280 bytes), or NULL for ours
 void VDGStart(void);                                                                // The first line of the picture is next
-void VDGLine(uint8_t *pixels);                                                      // 256 of them, or NULL to only count
+void VDGLine(uint8_t *pixels);                                                      // 256 of them, on a word, or NULL to only count
 uint8_t VDGBorder(void);
 //      coco_run.c
 bool CCOUpdate(void);                                                               // Run a frame, if it is time for one
