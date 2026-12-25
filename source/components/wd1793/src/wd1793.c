@@ -248,8 +248,8 @@ static void KEEPINRAM(_Get)(FDC *f,int64_t now) {
     f->data = f->bytes[f->at++];f->left--;f->late = 0;
     f->crc = _AddCRC(f->crc,f->data);
     f->request = true;
-    f->next = now + BYTE_US;
-}
+    f->next = now + ((f->left == 0) ? 3 : 1) * BYTE_US;                             // It reads the CRC before it says that it is done,
+}                                                                                   // and the CPU has the time to store the last byte.
 
 static void _Changed(FDC *f) { f->disk[f->drive].isChanged[f->side][f->head[f->drive]] = true; }
 

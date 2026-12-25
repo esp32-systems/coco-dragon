@@ -262,7 +262,8 @@ int KEEPINRAM(CPUExecute)(CPU6809STATE *cpu,int cycles) {
                 cpu->lines &= ~CPU_LINE_BREAK;
                 break;
             }
-            if (lines & CPU_LINE_HALT) {                                            // Halted : off the bus for the rest.
+            if ((lines & CPU_LINE_HALT) && cpu->oneMore) cpu->oneMore = false;
+            else if (lines & CPU_LINE_HALT) {                                       // Halted : off the bus for the rest.
                 cpu->idleCycles += cycles;
                 CYCLES(cycles,cycles);
                 break;

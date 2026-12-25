@@ -38,9 +38,9 @@ static COCOLINE *seen;                                                          
 //
 //      From MAME's mc6847.cpp : measured, in VDG_xxx's order
 //
-static const uint32_t colours[VDG_COLOURS] = {
+static const uint32_t vdgColours[VDG_COLOURS] = {
     0x30D200,0xC1E500,0x4C3AB4,0x9A3236,0xBFC8AD,0x41AF71,0xC84EF0,0xD47F00,0x263016,0x007C00,0x6B2700,0xFFB700,
-0x267CAD,0xBF7C16
+    0x267CAD,0xBF7C16,0x30D200,0x263016,0x30D200,0x263016,0xBFC8AD,0x000000
 };
 
 static void *_Allocate(int size,bool internal) {
@@ -49,6 +49,23 @@ static void *_Allocate(int size,bool internal) {
     #else
     return heap_caps_calloc(1,size,MALLOC_CAP_8BIT | (internal ? MALLOC_CAP_INTERNAL : MALLOC_CAP_SPIRAM));
     #endif
+}
+
+/**
+ * @brief      A CoCo 3's 640 across : two are three pixels, the middle one between them.
+ */
+static void KEEPINRAM(_Halves)(uint32_t *to,const uint8_t *p,const uint32_t *colours) {
+    for (int x = 0;x < SHOWN * 2;x += 8,p += 8,to += 9) {
+        uint32_t c[12];
+        for (int i = 0;i < 4;i++) {
+            const uint32_t a = colours[p[i * 2]],b = colours[p[i * 2 + 1]];
+            c[i * 3] = a;c[i * 3 + 1] = ((a & 0xFEFEFE) + (b & 0xFEFEFE)) >> 1;c[i * 3 + 2] = b;
+        }
+        for (int i = 0;i < 3;i++) {
+            const uint32_t *d = c + i * 4;
+            to[i * 3] = d[0] | (d[1] << 24);to[i * 3 + 1] = (d[1] >> 8) | (d[2] << 16);to[i * 3 + 2] = (d[2] >> 16) | (d[3] << 8);
+        }
+    }
 }
 
 /**
@@ -63,6 +80,25 @@ static void KEEPINRAM(_Do)(const COCOLINE *l) {
     uint8_t *buffer = DSPRowBuffer();
     uint32_t *to = (uint32_t *)(buffer + LEFT);
     const uint8_t *p = l->pixels;
+    const uint32_t *colours = vdgColours;
+    static uint8_t decoded[COCO_WIDTH * 2];
+    static uint32_t ours[VDG_COLOURS];
+    if (l->kind != LINE_VDG) {                                                      // A CoCo 3
+        uint32_t palette[17];
+        GMEColours(l,palette);
+        if (l->kind == LINE_LEGACY) {
+            for (int i = 0;i < VDG_COLOURS;i++) ours[i] = palette[gimeLegacy[i]];
+            ours[VDG_FALSE_BLUE] = vdgColours[VDG_FALSE_BLUE];ours[VDG_FALSE_RED] = vdgColours[VDG_FALSE_RED];
+        } else {
+            memcpy(ours,palette,sizeof(palette));p = decoded;
+            if (GMEDecode(l,decoded)) {
+                _Halves(to,decoded,ours);
+                DSPRowOutput(buffer,LEFT,WIDTH * DSP_BYTES_PER_PIXEL,TOP + l->line * SCALE,SCALE);
+                return;
+            }
+        }
+        colours = ours;
+    }
     for (int x = 0;x < SHOWN;x += 4,p += 4,to += 9) {
         const uint32_t a = colours[p[0]],b = colours[p[1]],c = colours[p[2]],d = colours[p[3]];
         to[0] = a | (a << 24);to[1] = (a >> 8) | (a << 16);to[2] = (a >> 16) | (b << 8);

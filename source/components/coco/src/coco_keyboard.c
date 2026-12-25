@@ -15,6 +15,8 @@
 //
 //      Gamepads are the joysticks, the first the right one. So is the number pad, with 0 for its button.
 //
+//      A CoCo 3 also has ALT, CTRL, F1 and F2.
+//
 //          Esc BREAK       Home CLEAR      Backspace, and the arrows, are the arrows       [ is @
 //
 
@@ -29,14 +31,16 @@
 #define SAME            (0xFF)                                                      // Shifted, it is the same key with SHIFT
 
 enum { K_AT = 0,K_UP = 27,K_DOWN,K_LEFT,K_RIGHT,K_SPACE,K_0,K_8 = 40,K_9,K_COLON,K_SEMICOLON,K_COMMA,K_MINUS,K_DOT,K_SLASH,
-       K_ENTER,K_CLEAR,K_BREAK };
+       K_ENTER,K_CLEAR,K_BREAK,K_ALT,K_CTRL,K_F1,K_F2 };                             // (The last four are a CoCo 3's.)
 
 static const struct { uint8_t key,code,shifted; } keyMap[] = {
     { KEY_ENTER,K_ENTER,SAME },{ KEY_KPENTER,K_ENTER,SAME },{ KEY_ESC,K_BREAK,SAME },{ KEY_HOME,K_CLEAR,SAME },
     { KEY_BACKSPACE,K_LEFT,SAME },{ KEY_LEFT,K_LEFT,SAME },{ KEY_RIGHT,K_RIGHT,SAME },{ KEY_UP,K_UP,SAME },{ KEY_DOWN,K_DOWN,SAME },
     { KEY_SPACE,K_SPACE,SAME },{ KEY_LEFTBRACE,K_AT,SAME },{ KEY_COMMA,K_COMMA,SAME },{ KEY_DOT,K_DOT,SAME },{ KEY_SLASH,K_SLASH,SAME },
     { KEY_SEMICOLON,K_SEMICOLON,K_COLON },{ KEY_APOSTROPHE,(K_0+7)|S,(K_0+2)|S },{ KEY_MINUS,K_MINUS,SAME },
-    { KEY_EQUAL,K_MINUS|S,K_SEMICOLON|S },{ KEY_KPASTERISK,K_COLON|S,SAME },{ KEY_KPPLUS,K_SEMICOLON|S,SAME }
+    { KEY_EQUAL,K_MINUS|S,K_SEMICOLON|S },{ KEY_KPASTERISK,K_COLON|S,SAME },{ KEY_KPPLUS,K_SEMICOLON|S,SAME },
+    { KEY_LEFTALT,K_ALT,SAME },{ KEY_RIGHTALT,K_ALT,SAME },{ KEY_LEFTCTRL,K_CTRL,SAME },{ KEY_RIGHTCTRL,K_CTRL,SAME },
+    { KEY_F1,K_F1,SAME },{ KEY_F2,K_F2,SAME }
 };
 
 static uint8_t rows[8];                                                             // What is down, as the CoCo has them
@@ -131,6 +135,12 @@ void KEYUpdate(void) {
     const int typed = (quiet < QUIET) ? -1 : _Typed();
     if (typed >= 0) { _Press(typed & ~S);if (typed & S) isShift = true; }
     if (isShift) _Press(COCO_SHIFT);
+    if (coco.model == MODEL_COCO3) {                                                // Its GIME can interrupt for a key that is in a column
+        static bool wasDown = false;                                                // that is low.
+        const bool isDown = KEYRows(PIAPins(&coco.pia[0],PIA_B)) != 0x7F;
+        if (isDown && !wasDown) GMEInterrupt(GIME_KEYBOARD);
+        wasDown = isDown;
+    }
 }
 
 /**

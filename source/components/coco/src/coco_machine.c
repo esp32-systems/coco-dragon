@@ -25,13 +25,15 @@
 #define BORDER_LINES    ((COCO_LINES - PICTURE_LINES) / 2)
 #define BORDER_WIDTH    ((COCO_WIDTH - 256) / 2)
 #define SAM_FAST        (0x1000)                                                    // R1
+#define FS_LINES3       (6)
 #define ACIA_EMPTY      (0x10)                                                      // It has sent everything.
 #define MIDDLE          (32)                                                        // Of a joystick
 
 static const COCOMODEL models[MODELS] = {
     { "coco2",64,false,14318180,262,38,ROM_EXTENDED,ROM_BASIC },
     { "dragon32",32,true,14218000,312,63,ROM_DRAGON_LOW,ROM_DRAGON_HIGH },
-    { "dragon64",64,true,14218000,312,63,ROM_DRAGON64,ROM_DRAGON64 }
+    { "dragon64",64,true,14218000,312,63,ROM_DRAGON64,ROM_DRAGON64 },
+    { "coco3",512,false,14318180,263,38,ROM_COCO3,ROM_COCO3 }
 };
 
 COCO coco;
@@ -55,7 +57,7 @@ int CCOClockRate(void) { return models[coco.model].crystal / 16; }
 int CCOFrameTime(void) { return (int)((int64_t)models[coco.model].lines * COCO_LINE * 1000000 / CCOClockRate()); }
 int CCOLine(void) { return lineNow; }
 
-void CCOSetROMs(const ROMFILE *files) { roms = files;VDGSetFont(files[ROM_VDG].data);VDGSetFalseColours(VDGGetFalseColours()); }
+void CCOSetROMs(const ROMFILE *files) { roms = files;VDGSetFont(files[ROM_VDG].data);GMESetFont(files[ROM_GIME].data);VDGSetFalseColours(VDGGetFalseColours()); }
 
 const char *CCOMissingROMs(int model) {
     static char text[80];
@@ -137,19 +139,31 @@ static void _C2(PIA6821STATE *pia,int side,bool level) {
     _Sound();
 }
 
+static bool isPIAOn[2],isGIMEOn[2];                                                 // IRQ, and FIRQ
+
+static void _SetLine(int n) {
+    const bool isOn = isPIAOn[n] || isGIMEOn[n];
+    if (n == 0) CPUSetIRQ(&cpu6809,isOn); else CPUSetFIRQ(&cpu6809,isOn);
+}
+
 static void _Interrupt(PIA6821STATE *pia) {
-    static bool was[2];                                                             // (Setting a line is slow, and HS is every line.)
     const bool isOn = PIAIRQ(pia,PIA_A) || PIAIRQ(pia,PIA_B);
     const int n = pia - coco.pia;
-    if (was[n] == isOn && !isAllNew) return;
-    was[n] = isOn;
-    if (pia == &coco.pia[0]) CPUSetIRQ(&cpu6809,isOn); else CPUSetFIRQ(&cpu6809,isOn);
+    if (isPIAOn[n] == isOn && !isAllNew) return;                                    // (Setting a line is slow, and HS is every line.)
+    isPIAOn[n] = isOn;
+    _SetLine(n);
+}
+
+void CCOSetGIMELines(bool irq,bool firq) {
+    if (isGIMEOn[0] != irq) { isGIMEOn[0] = irq;_SetLine(0); }
+    if (isGIMEOn[1] != firq) { isGIMEOn[1] = firq;_SetLine(1); }
 }
 
 uint8_t CCOReadChip(uint16_t address) {
     if (coco.model == MODEL_DRAGON64 && address < 0xFF20 && (address & 4)) return ((address & 3) == 1) ? ACIA_EMPTY : ((address & 3) == 0) ? 0 : acia[address & 3];
     if (address < 0xFF40) return PIARead(&coco.pia[(address >> 5) & 1],address & 3);
-    if (address < 0xFF60 && DSKIsFitted()) return DSKRead(address,CCONow());
+    if (address < 0xFF60 && DSKIsFitted() && (coco.model != MODEL_COCO3 || GMEIsDiskOn())) return DSKRead(address,CCONow());
+    if (coco.model == MODEL_COCO3 && address >= 0xFF90 && address < 0xFFC0) return GMERead(address);
     return (address >= 0xFFE0) ? MEMPeek(address) : 0xFF;
 }
 
@@ -159,8 +173,9 @@ uint8_t CCOReadChip(uint16_t address) {
 void CCOWriteChip(uint16_t address,uint8_t data) {
     if (coco.model == MODEL_DRAGON64 && address < 0xFF20 && (address & 4)) { acia[address & 3] = data;return; }
     if (address < 0xFF40) { PIAWrite(&coco.pia[(address >> 5) & 1],address & 3,data);return; }
-    if (address < 0xFF60 && DSKIsFitted()) { DSKWrite(address,data,CCONow());return; }
+    if (address < 0xFF60 && DSKIsFitted() && (coco.model != MODEL_COCO3 || GMEIsDiskOn())) { DSKWrite(address,data,CCONow());return; }
     if (address == 0xFF40) CRTSetBank(data);
+    if (coco.model == MODEL_COCO3 && address >= 0xFF90 && address < 0xFFC0) GMEWrite(address,data);
     if (address < 0xFFC0 || address >= 0xFFE0) return;
     const uint16_t bit = 1 << ((address >> 1) & 15),was = coco.sam;
     coco.sam = (address & 1) ? (coco.sam | bit) : (coco.sam & ~bit);
@@ -183,7 +198,10 @@ bool CCOInitialise(void) {
 }
 
 void CCOPressReset(void) {
-    coco.sam = 0;MEMMap();
+    coco.sam = 0;
+    CCOSetGIMELines(false,false);
+    if (coco.model == MODEL_COCO3) GMEReset();
+    MEMMap();
     isAllNew = true;PIAReset(&coco.pia[0]);PIAReset(&coco.pia[1]);isAllNew = false;
     CPUReset(&cpu6809);
     owed = 0;
@@ -202,6 +220,25 @@ void CCOReset(void) {
     VIDRedraw();
 }
 
+static void KEEPINRAM(_NextLine)(void) {
+    owed += (coco.sam & SAM_FAST) ? COCO_LINE * 2 : COCO_LINE;
+    AUDAdvance(slowCycles);
+    slowCycles += COCO_LINE;
+}
+
+/**
+ * @brief      The rest of it, in a CoCo 3. FS is only low for 6 lines.
+ */
+static void KEEPINRAM(_BeginLine3)(void) {
+    static COCOLINE l;
+    if (lineNow == 0) PIASetC1(&coco.pia[0],PIA_B,true);
+    if (lineNow == models[MODEL_COCO3].lines - FS_LINES3) PIASetC1(&coco.pia[0],PIA_B,false);
+    if (CRTIsIn() && !DSKIsFitted()) GMEInterrupt(GIME_CARTRIDGE);
+    if (GMEBeginLine(lineNow,isDrawn ? &l : NULL) >= 0 && isDrawn) VIDLine(&l);
+    GMEInterrupt(GIME_HORIZONTAL);
+    _NextLine();
+}
+
 /**
  * @brief      The next line begins : the sync signals, and what the 6847 draws in it.
  */
@@ -212,6 +249,7 @@ static void KEEPINRAM(_BeginLine)(void) {
     const int first = m->firstLine;
     PIASetC1(&coco.pia[0],PIA_A,false);PIASetC1(&coco.pia[0],PIA_A,true);           // HS
     if (CRTIsIn() && !DSKIsFitted()) { PIASetC1(&coco.pia[1],PIA_B,false);PIASetC1(&coco.pia[1],PIA_B,true); } // A cartridge joins CART to the clock.
+    if (coco.model == MODEL_COCO3) { _BeginLine3();return; }
     if (lineNow == 0) PIASetC1(&coco.pia[0],PIA_B,true);                            // FS
     if (lineNow == first) VDGStart();
     if (lineNow == first + PICTURE_LINES) PIASetC1(&coco.pia[0],PIA_B,false);
@@ -223,9 +261,7 @@ static void KEEPINRAM(_BeginLine)(void) {
         if (isPicture) VDGLine(l.pixels + BORDER_WIDTH);
         VIDLine(&l);
     } else if (isPicture) VDGLine(NULL);
-    owed += (coco.sam & SAM_FAST) ? COCO_LINE * 2 : COCO_LINE;
-    AUDAdvance(slowCycles);
-    slowCycles += COCO_LINE;
+    _NextLine();
 }
 
 /**
@@ -242,6 +278,11 @@ int KEEPINRAM(CCOExecute)(int cycles) {
         if (DSKIsFitted()) {
             rest = owed;
             const int next = DSKRun(CCONow());
+            if (next < asked) asked = next;
+        }
+        if (coco.model == MODEL_COCO3) {
+            rest = owed;
+            const int next = GMERun(CCONow());
             if (next < asked) asked = next;
         }
         rest = owed - asked;

@@ -46,6 +46,8 @@ static const uint8_t ourFont[64][FONT_ROWS] = {
 };
 
 static uint8_t font[64][ROWS];
+static const uint8_t *memory;                                                       // 64K,
+static uint16_t start;                                                              // and what is added to the SAM's address
 static uint16_t address;                                                            // The row's, from the SAM
 static int repeats,row;                                                             // Times that it has been shown, and the line of a character
 
@@ -62,7 +64,8 @@ void VDGSetFont(const uint8_t *rom) {
     }
 }
 
-void VDGStart(void) { address = ((coco.sam >> 3) & 0x7F) << 9;repeats = row = 0; }
+void VDGSetMemory(const uint8_t *ram,uint16_t from) { memory = ram;start = from; }
+void VDGStart(void) { address = start + (((coco.sam >> 3) & 0x7F) << 9);repeats = row = 0; }
 
 uint8_t VDGBorder(void) {
     if (!(coco.mode & GRAPHICS)) return VDG_BLACK;
@@ -95,7 +98,7 @@ void VDGSetFalseColours(int which) {
             const int left = (n >> (5 - x)) & 1,here = (n >> (4 - x)) & 1,right = (n >> (3 - x)) & 1;
             const int odd = (here ? x : x + 1) & 1;
             const bool isWhite = here && (left || right),isBlack = !here && !(left && right);
-            to[x] = isWhite ? VDG_BUFF : isBlack ? VDG_BLACK : (odd == (which == 1)) ? VDG_FALSE_BLUE : VDG_FALSE_RED;
+            to[x] = isWhite ? VDG_OTHER_ON : isBlack ? VDG_OTHER_OFF : (odd == (which == 1)) ? VDG_FALSE_BLUE : VDG_FALSE_RED;
         }
         memcpy(&falseColours[n],to,4);
     }
@@ -104,9 +107,9 @@ int VDGGetFalseColours(void) { return whichWay; }
 
 static void KEEPINRAM(_FalseLine)(uint32_t *to,int bytes) {
     uint32_t bits = 0;                                                              // The last pixel, then these 8, then the next byte
-    uint8_t d = cocoMemory.ram[address];
+    uint8_t d = memory[address];
     for (int i = 1;i <= bytes;i++) {
-        const uint8_t next = (i < bytes) ? cocoMemory.ram[(uint16_t)(address + i)] : 0;
+        const uint8_t next = (i < bytes) ? memory[(uint16_t)(address + i)] : 0;
         bits = (bits << 8) | d;
         const uint32_t all = (bits << 1) | (next >> 7);                             // Bit 9 is the last, 8-1 these, and 0 the next.
         *to++ = falseColours[(all >> 4) & 63];*to++ = falseColours[all & 63];
@@ -114,9 +117,20 @@ static void KEEPINRAM(_FalseLine)(uint32_t *to,int bytes) {
     }
 }
 
+/**
+ * @brief      A CoCo 3 has lower case instead of semigraphics 6, and its characters are higher up.
+ */
+static inline uint8_t _CoCo3Text(uint8_t d,bool isLower) {
+    const bool isInverse = !(d & 0x40) && !(isLower && d < 0x20);
+    const int c = (d & 0x3F) + ((d & 0x20) ? 0 : (isLower && d < 0x20) ? 0x60 : 0x40);
+    const uint8_t bits = (row >= 1 && row <= 8) ? GMEFont(c)[row - 1] : 0;
+    return isInverse ? bits : bits ^ 0xFF;
+}
+
 static void KEEPINRAM(_Text)(uint32_t *to,const uint8_t *from,int count) {
-    const bool isOther = (coco.mode & OTHER_COLOURS) != 0,isSix = (coco.mode & SEMIGRAPHICS6) != 0;
-    const uint32_t textOn = FOUR(isOther ? VDG_TEXT_ORANGE : VDG_GREEN),textOff = FOUR(isOther ? VDG_DARK_ORANGE : VDG_DARK_GREEN);
+    const bool isOther = (coco.mode & OTHER_COLOURS) != 0,is3 = coco.model == MODEL_COCO3;
+    const bool isSix = (coco.mode & SEMIGRAPHICS6) != 0 && !is3,isLower = is3 && (coco.mode & SEMIGRAPHICS6);
+    const uint32_t textOn = FOUR(isOther ? VDG_TEXT_ORANGE : VDG_TEXT_GREEN),textOff = FOUR(isOther ? VDG_DARK_ORANGE : VDG_DARK_GREEN);
     const int shift = isSix ? (2 - row / 4) * 2 : (row < 6) ? 2 : 0;
     for (int i = 0;i < count;i++,to += 2) {
         const uint8_t d = from[i];
@@ -124,7 +138,7 @@ static void KEEPINRAM(_Text)(uint32_t *to,const uint8_t *from,int count) {
             const uint32_t on = FOUR(isSix ? (isOther ? VDG_BUFF : VDG_GREEN) + ((d >> 6) & 3) : (d >> 4) & 7),off = FOUR(VDG_BLACK);
             to[0] = ((d >> shift) & 2) ? on : off;to[1] = ((d >> shift) & 1) ? on : off;
         } else {
-            const uint8_t bits = font[d & 0x3F][row] ^ ((d & 0x40) ? 0xFF : 0);
+            const uint8_t bits = is3 ? _CoCo3Text(d,isLower) : font[d & 0x3F][row] ^ ((d & 0x40) ? 0xFF : 0);
             to[0] = NIBBLE(bits >> 4,textOn,textOff);to[1] = NIBBLE(bits & 15,textOn,textOff);
         }
     }
@@ -139,18 +153,18 @@ void KEEPINRAM(VDGLine)(uint8_t *to) {
     if (to != NULL) {
         if (!(coco.mode & GRAPHICS)) {
             const int first = (address > 0xFFE0) ? 0x10000 - address : 32;          // (It can go round.)
-            _Text((uint32_t *)to,cocoMemory.ram + address,first);
-            if (first < 32) _Text((uint32_t *)to + first * 2,cocoMemory.ram,32 - first);
+            _Text((uint32_t *)to,memory + address,first);
+            if (first < 32) _Text((uint32_t *)to + first * 2,memory,32 - first);
         } else {
             const bool isTwo = (mode & 1) != 0,isOther = (coco.mode & OTHER_COLOURS) != 0;
             const int bytes = (mode == 0 || (isTwo && mode != 7)) ? 16 : 32;
             const int width = (isTwo ? 1 : 2) * (32 / bytes);                       // Of a pixel
             const uint8_t base = isOther ? VDG_BUFF : VDG_GREEN;
-            const uint32_t on = FOUR(base),off = FOUR(VDG_BLACK);
+            const uint32_t on = FOUR(isOther ? VDG_OTHER_ON : VDG_TWO_ON),off = FOUR(isOther ? VDG_OTHER_OFF : VDG_TWO_OFF);
             uint32_t *out = (uint32_t *)to;
-            if (mode == 7 && isOther && whichWay != 0 && !CCOGetModelInfo(coco.model)->isDragon) { _FalseLine(out,32);goto done; }
+            if (mode == 7 && isOther && whichWay != 0 && !CCOGetModelInfo(coco.model)->isDragon && !(coco.model == MODEL_COCO3 && GMEIsRGB())) { _FalseLine(out,32);goto done; }
             for (int i = 0;i < bytes;i++) {
-                const uint8_t d = cocoMemory.ram[(uint16_t)(address + i)];
+                const uint8_t d = memory[(uint16_t)(address + i)];
                 if (isTwo && width == 1) {
                     out[0] = NIBBLE(d >> 4,on,off);out[1] = NIBBLE(d & 15,on,off);out += 2;
                 } else if (isTwo) {                                                 // Each bit twice

@@ -19,6 +19,7 @@
 #include "roms_module.h"
 
 #define COCO_RAM        (0x10000)
+#define COCO3_RAM       (0x80000)
 #define COCO_MAX_SPEED  (16)
 #define COCO_LINE       (57)                                                        // Cycles of the slow clock
 #define COCO_WIDTH      (320)                                                       // What is shown : 256 x 192, and some of the border
@@ -28,9 +29,9 @@
 #define COCO_SHIFT      (55)                                                        // A key : its column (PB) + 8 x its row (PA), as the CoCo has them
 
 //      The ROMs, in the order that CCOSetROMs() has them
-typedef enum { ROM_BASIC,ROM_EXTENDED,ROM_DRAGON_LOW,ROM_DRAGON_HIGH,ROM_VDG,ROM_DISK,ROM_DRAGON_DOS,ROM_DRAGON64,ROM_DRAGON64_RAM,COCO_ROMS } COCOROM;
+typedef enum { ROM_BASIC,ROM_EXTENDED,ROM_DRAGON_LOW,ROM_DRAGON_HIGH,ROM_VDG,ROM_DISK,ROM_DRAGON_DOS,ROM_DRAGON64,ROM_DRAGON64_RAM,ROM_COCO3,ROM_GIME,COCO_ROMS } COCOROM;
 
-enum { MODEL_COCO2,MODEL_DRAGON32,MODEL_DRAGON64,MODELS };
+enum { MODEL_COCO2,MODEL_DRAGON32,MODEL_DRAGON64,MODEL_COCO3,MODELS };
 
 typedef struct {
     const char *name;
@@ -41,10 +42,15 @@ typedef struct {
     COCOROM low,high;                                                               // 8K at $8000, and at $A000. If they are the same, it is 16K
 } COCOMODEL;
 
+#define COCO_PAGE       (0x200)                                                     // A CoCo 3 has $FE00-$FEFF on its own.
+#define COCO_PAGES      (0x10000 / COCO_PAGE)
+
 typedef struct {
-    uint8_t *ram;
-    const uint8_t *read[8];                                                         // 8K each, but for the top page
-    uint8_t *write[8];
+    uint8_t *ram;                                                                   // 64K. In a CoCo 3, the top of its 512K
+    const uint8_t *read[COCO_PAGES];                                                // Of COCO_PAGE bytes. (The top half of the last is the chips.)
+    uint8_t *write[COCO_PAGES];
+    const uint8_t *vectors;                                                         // $FFE0-$FFFF, which are always from a ROM
+    uint8_t *all;                                                                   // A CoCo 3's 512K
     const uint8_t *rom[2],*cart[2];                                                 // 8K each. The cartridge's are at $C000 and $E000
     uint8_t *nothing,*nowhere;                                                      // Reads as $FF ; writes are lost
 } COCOMEMORY;
@@ -63,7 +69,15 @@ extern COCO coco;
 extern COCOMEMORY cocoMemory;
 extern CPU6809STATE cpu6809;
 
-typedef struct { uint32_t line;uint8_t pixels[COCO_WIDTH]; } COCOLINE;               // (The pixels are written in words.)
+typedef enum { LINE_VDG,LINE_LEGACY,LINE_GIME } LINEKIND;                            // Pixels are VDG_xxx ; the same, by the GIME's palette ; its own modes
+
+typedef struct {                                                                    // A line to be drawn
+    uint32_t line;
+    uint8_t kind,mode,resolution,row;                                               // LINE_GIME's $FF98 and $FF99, and the line of a character
+    uint8_t border,isBlinking,bytes,isRGB;
+    uint8_t palette[16];
+    uint8_t pixels[COCO_WIDTH];                                                     // (Written in words.) For LINE_GIME, the bytes
+} COCOLINE;
 
 typedef struct {
     uint64_t cycles,busy;                                                           // CPU cycles, and microseconds
@@ -89,20 +103,42 @@ int CCOFrameTime(void);                                                         
 int CCOLine(void);
 uint8_t CCOReadChip(uint16_t address);                                              // $FF00-$FFFF, for the CPU
 void CCOWriteChip(uint16_t address,uint8_t data);
+void CCOSetGIMELines(bool irq,bool firq);
 //      coco_memory.c
 bool MEMInitialise(void);
 void MEMReset(void);
-void MEMMap(void);                                                                  // After the SAM's bits have changed
+void MEMMap(void);                                                                  // After the SAM's bits, or a ROM, have changed
+void MEMSet(int page,const uint8_t *read,uint8_t *write);                           // 8K. NULL is nothing
 uint8_t MEMPeek(uint16_t address);                                                  // As the CPU sees it, but not the chips
 void MEMPoke(uint16_t address,uint8_t data);                                        // RAM, whatever is over it
 //      coco_vdg.c
-enum { VDG_GREEN,VDG_YELLOW,VDG_BLUE,VDG_RED,VDG_BUFF,VDG_CYAN,VDG_MAGENTA,VDG_ORANGE,VDG_BLACK,VDG_DARK_GREEN,VDG_DARK_ORANGE,VDG_TEXT_ORANGE,VDG_FALSE_BLUE,VDG_FALSE_RED,VDG_COLOURS };
+enum { VDG_GREEN,VDG_YELLOW,VDG_BLUE,VDG_RED,VDG_BUFF,VDG_CYAN,VDG_MAGENTA,VDG_ORANGE,VDG_BLACK,VDG_DARK_GREEN,VDG_DARK_ORANGE,VDG_TEXT_ORANGE,VDG_FALSE_BLUE,VDG_FALSE_RED,
+       VDG_TEXT_GREEN,VDG_TWO_OFF,VDG_TWO_ON,VDG_OTHER_OFF,VDG_OTHER_ON,VDG_BORDER,VDG_COLOURS }; // (The same colours, but a CoCo 3 can change them alone.)
 void VDGSetFont(const uint8_t *rom);                                                // The chip's own (280 bytes), or NULL for ours
+void VDGSetMemory(const uint8_t *ram,uint16_t from);                                // 64K, and where the SAM's address is in it
 void VDGStart(void);                                                                // The first line of the picture is next
 void VDGLine(uint8_t *pixels);                                                      // 256 of them, on a word, or NULL to only count
 uint8_t VDGBorder(void);
 void VDGSetFalseColours(int which);                                                 // 0 none, 1 or 2 which way round
 int VDGGetFalseColours(void);
+//      coco_gime.c
+enum { GIME_CARTRIDGE = 1,GIME_KEYBOARD = 2,GIME_VERTICAL = 8,GIME_HORIZONTAL = 16,GIME_TIMER = 32 };
+void GMEReset(void);
+void GMEMap(void);
+uint8_t GMERead(uint16_t address);                                                  // $FF90-$FFBF
+void GMEWrite(uint16_t address,uint8_t data);
+bool GMEIsDiskOn(void);                                                             // $FF40-$FF5F are the cartridge's
+void GMEInterrupt(uint8_t which);
+int GMERun(int64_t now);                                                            // The timer. Cycles until it next has something to do
+int GMEBeginLine(int line,COCOLINE *l);                                             // Make a line, if l isn't NULL. Which line of the display, or -1
+void GMESetRGB(bool isRGB);                                                         // An RGB monitor, instead of a television
+bool GMEIsRGB(void);
+//      coco_gime_video.c (core 1)
+void GMESetFont(const uint8_t *rom);                                                // The chip's own (640 bytes), or NULL for ours
+const uint8_t *GMEFont(int c);                                                      // 8 rows
+void GMEColours(const COCOLINE *l,uint32_t *colours);                               // 17 of them, the last the border
+bool GMEDecode(const COCOLINE *l,uint8_t *pixels);                                  // false : 320 of them. true : 640
+extern const uint8_t gimeLegacy[];                                                  // Which of the palette each VDG_xxx is
 //      coco_sound.c
 bool AUDInitialise(int sampleRate);
 void AUDSetLevel(int level,int64_t now);                                            // 0-255, from now

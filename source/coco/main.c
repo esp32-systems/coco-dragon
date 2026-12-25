@@ -11,12 +11,13 @@
 //
 //      Options, on the PC :
 //
-//          -model <name>       coco2, dragon32 or dragon64
+//          -model <name>       coco2, coco3, dragon32 or dragon64
 //          -load <file>        A tape, cartridge or disk (from the PC, not the storage), and start it
 //          -tape <path>        A tape on the storage. If it isn't there, it is an empty one
 //          -a -b -c -d <path>  A disk on the storage, in drive 0 to 3
 //          -cart <path>        A cartridge on the storage
 //          -colours <n>        NTSC's false colours : 0 none, 1 or 2 which way round
+//          -monitor <name>     A CoCo 3's : tv or rgb
 //          -realtape           Tapes at their real speed
 //          -speed <n>          Run at n times the speed, 1-16 ; 0 is flat out
 //          -frames <n>         Run for n frames, then close
@@ -46,7 +47,7 @@ static ROMFILE roms[COCO_ROMS + 1] = {                                          
     { "bas12.rom",0x2000,true },{ "extbas11.rom",0x2000,true },{ "dragon_data_ltd_1-0.ic18",0x2000,true },
     { "dragon_data_ltd_1-1.ic17",0x2000,true },{ "mc6847_charset.bin",0x0118,true },
     { "disk11.rom",0x2000,true },{ "ddos10.rom",0x2000,true },
-    { "d64_1.rom",0x4000,true },{ "d64_2.rom",0x4000,true },{ NULL }
+    { "d64_1.rom",0x4000,true },{ "d64_2.rom",0x4000,true },{ "coco3.rom",0x8000,true },{ "gime_charset.bin",0x0280,true },{ NULL }
 };
 
 static int speed = -1;
@@ -59,8 +60,8 @@ static bool startsTape = false;                                                 
 #ifdef CPU_DEBUGGER
 static uint8_t *_Pointer(int cpu,uint16_t a) {
     if (a >= 0xFF00 && a < 0xFFE0) return NULL;                                     // The chips
-    if (a >= 0xFFE0) return (cocoMemory.rom[1] != NULL) ? (uint8_t *)&cocoMemory.rom[1][a & 0x1FFF] : NULL;
-    return (uint8_t *)&cocoMemory.read[a >> 13][a & 0x1FFF];
+    if (a >= 0xFFE0) return (uint8_t *)&cocoMemory.vectors[a & 31];
+    return (uint8_t *)&cocoMemory.read[a / COCO_PAGE][a & (COCO_PAGE - 1)];
 }
 static uint8_t *_Physical(uint32_t a) { return (a < COCO_RAM) ? &cocoMemory.ram[a] : NULL; }
 
@@ -91,6 +92,7 @@ static void _Options(void) {
         if (strcmp(option,"-screenshot") == 0) pictureFile = value;
         if (strcmp(option,"-dump") == 0) dumpFile = value;
         if (strcmp(option,"-colours") == 0) VDGSetFalseColours(atoi(value));
+        if (strcmp(option,"-monitor") == 0) GMESetRGB(strcmp(value,"rgb") == 0);
         if (strcmp(option,"-type") == 0) typeText = value;
         if (strcmp(option,"-load") == 0) loadFile = value;
         if (strcmp(option,"-tape") == 0 && !TPEInsert(value) && !TPENew(value)) LOG("%s can't be used",value);

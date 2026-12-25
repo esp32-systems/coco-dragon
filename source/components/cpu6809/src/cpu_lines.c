@@ -44,12 +44,14 @@ void CPUNMI(CPU6809STATE *cpu) {
 
 /**
  * @brief      Set the HALT line. The CPU stops after the instruction it is in, and is off the
- *             bus until it is released. An NMI meanwhile is remembered.
+ *             bus until it is released. An NMI meanwhile is remembered. One more instruction is
+ *             run first : the line is looked at before the end of the one that changed it.
  *
  * @param      cpu     The CPU
  * @param[in]  halted  true to halt it.
  */
 void CPUSetHalt(CPU6809STATE *cpu,bool halted) {
+    if (halted && !(cpu->lines & CPU_LINE_HALT)) cpu->oneMore = true;
     if (halted) cpu->lines |= CPU_LINE_HALT; else cpu->lines &= ~CPU_LINE_HALT;
 }
 
