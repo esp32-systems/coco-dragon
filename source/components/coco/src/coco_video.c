@@ -40,7 +40,7 @@ static COCOLINE *seen;                                                          
 //
 static const uint32_t colours[VDG_COLOURS] = {
     0x30D200,0xC1E500,0x4C3AB4,0x9A3236,0xBFC8AD,0x41AF71,0xC84EF0,0xD47F00,0x263016,0x007C00,0x6B2700,0xFFB700,
-    0x1A6BFF,0xFF5A20                                                              // (These two are from pictures of televisions.)
+0x267CAD,0xBF7C16
 };
 
 static void *_Allocate(int size,bool internal) {

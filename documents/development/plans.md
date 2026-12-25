@@ -38,9 +38,9 @@ Each is done on the PC and builds for the board, and is committed when it is don
 
 ### 3. The rest of the CoCo 1, 2 and the Dragons
 
-- [ ] NTSC's false colours. The 6 bit sound, the joysticks, the cassette and `.cas` files. Cartridges.
-- [ ] The WD1773 and WD2797, and `.dsk` files. The Dragon 64's memory and serial chip.
-- [ ] **Done when** 20 programs from the owner's files do as they do in MAME.
+- [x] NTSC's false colours. The 6 bit sound, the joysticks, the cassette and `.cas` files. Cartridges.
+- [x] The WD1773 and WD2797, and `.dsk` files. The Dragon 64's memory and serial chip.
+- [x] **Done when** 20 programs from the owner's files do as they do in MAME. (23 did : 11 cartridges and 12 tapes. MAME had a stand-in for the 6847's character ROM. Of the owner's 544 tapes, only about 6 don't start : two are bad copies, and one mixes the two machines' ROM addresses.)
 
 ### 4. The CoCo 3
 
