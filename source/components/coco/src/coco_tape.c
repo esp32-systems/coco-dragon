@@ -35,13 +35,17 @@
 #define FILL            (0x55)
 #define ONE_BELOW       (CLOCK / 1700)                                              // A recorded cycle shorter than this is a 1
 #define TOO_LONG        (CLOCK / 600)                                               // and longer than this isn't one
+#define AFTER_BLOCK     (2)                                                         // Bytes from a block's sum to the next's leader
+#define LEAST_FILLS     (4)                                                         // $55s seen, a bit at a time, before a block
 #define MIDDLE          (32)
 
 static char where[FS_MAXFILENAMESIZE+1] = "";
 static uint8_t *file = NULL,*tape = NULL;                                           // As it is in the file, and as it is played
 static uint8_t *isGap = NULL;                                                       // A bit for each byte of tape : silence before it
+static uint8_t *isBlock = NULL;                                                     // And for where each block's leader begins
+static int extra = 0;                                                               // Bits of leader to play before going on
 static int fileSize = 0,tapeSize = 0;
-static bool isMotorOn = false,isChanged = false,isFast = true;
+static bool isMotorOn = false,isChanged = false,isFast = true,isOnStorage = false;
 static int64_t edge = 0,stopped = 0;                                                // When the signal next changes, or how long that was away
 static int at = 0,bit = 0;                                                          // What is being played
 static bool isHigh = false,isGapDone = false;
@@ -65,7 +69,9 @@ bool TPEGetFast(void) { return isFast; }
  * @param      block   Its type, length, data and sum
  * @param      fill    How many $55 were before it
  *
- * @return     Its bytes, or 0 if there isn't a good one next
+ *             Some games have a sum that is wrong on purpose. It is still a block if another comes after it.
+ *
+ * @return     Its bytes, or 0 if there isn't one next
  */
 static int _FindBlock(const uint8_t *d,int size,int *offset,uint8_t *block,int *fill) {
     uint32_t bits = 0;
@@ -84,7 +90,11 @@ static int _FindBlock(const uint8_t *d,int size,int *offset,uint8_t *block,int *
             if (b != phase) continue;
             block[count++] = byte;
             if (count < 3 || count < block[1] + 3) { sum += byte;continue; }
-            if (byte != sum) return 0;
+            if (byte != sum) {
+                const uint32_t after = (i + 2 < size) ? d[i + 1] | (d[i + 2] << 8) : 0;
+                const uint8_t next = ((after << 8) | d[i]) >> (b + 1);
+                if ((next != FILL && next != SYNC) || (block[0] != 1 && block[0] != 0xFF)) return 0;
+            }
             *offset = i + 1;
             return count;
         }
@@ -103,15 +113,16 @@ static bool _MakeTape(void) {
     uint8_t block[260];
     int offset = 0,count,fill,last = -1;
     const int most = fileSize + (fileSize / 3 + 2) * 4 + (LEADER + 2) * 512;
-    free(tape);free(isGap);
-    tape = malloc(most);isGap = calloc(1,most / 8 + 1);
-    tapeSize = 0;at = bit = 0;isGapDone = false;command[0] = '\0';
-    if (tape == NULL || isGap == NULL) { tapeSize = 0;return false; }
+    free(tape);free(isGap);free(isBlock);
+    tape = malloc(most);isGap = calloc(1,most / 8 + 1);isBlock = calloc(1,most / 8 + 1);
+    tapeSize = 0;at = bit = extra = 0;isGapDone = false;command[0] = '\0';
+    if (tape == NULL || isGap == NULL || isBlock == NULL) { tapeSize = 0;return false; }
     while (tapeSize + LEADER + 270 < most && (count = _FindBlock(file,fileSize,&offset,block,&fill)) != 0) {
         if (last <= 0 || last == 0xFF || block[0] == 0) {                           // The motor stops here.
             isGap[tapeSize >> 3] |= 1 << (tapeSize & 7);
             fill = LEADER;
         } else fill = (fill / 4 > LEADER) ? LEADER : fill / 4;                 // (It is found every second bit.)
+        isBlock[tapeSize >> 3] |= 1 << (tapeSize & 7);
         memset(tape + tapeSize,FILL,fill + 1);tapeSize += fill + 1;
         tape[tapeSize++] = SYNC;
         memcpy(tape + tapeSize,block,count);tapeSize += count;
@@ -133,7 +144,7 @@ const char *TPECommand(void) { return command; }
 // *******************************************************************************************
 
 void TPESave(void) {
-    if (!isChanged) return;
+    if (!isChanged || !isOnStorage) return;                                         // (One from -load isn't changed.)
     isChanged = false;
     const int32_t h = FSOpenMode(where,FSMODE_WRITE | FSMODE_CREATE);
     if (h < 0 || FSWrite(h,file,fileSize) != fileSize) LOG("%s can't be written",where);
@@ -148,7 +159,7 @@ static void _TakeOut(void) {
 bool TPEInsertData(const char *name,uint8_t *new,int size) {
     if (size > MOST) { free(new);return false; }
     _TakeOut();
-    file = new;fileSize = size;
+    file = new;fileSize = size;isChanged = isOnStorage = false;
     snprintf(where,sizeof(where),"%s",name);
     return _MakeTape();
 }
@@ -161,15 +172,15 @@ bool TPEInsert(const char *name) {
     const bool isRead = new != NULL && FSRead(h,new,size) == size;
     if (h >= 0) FSClose(h);
     if (!isRead) { free(new);return false; }
-    return TPEInsertData(name,new,size);
+    return isOnStorage = TPEInsertData(name,new,size);
 }
 
 bool TPENew(const char *name) {
     uint8_t *new = malloc(1);
-    return new != NULL && TPEInsertData(name,new,0);
+    return isOnStorage = new != NULL && TPEInsertData(name,new,0);
 }
 
-void TPERewind(void) { at = bit = 0;isGapDone = isHigh = false;stopped = 0; }
+void TPERewind(void) { at = bit = extra = 0;isGapDone = isHigh = false;stopped = 0; }
 
 // *******************************************************************************************
 //
@@ -177,9 +188,25 @@ void TPERewind(void) { at = bit = 0;isGapDone = isHigh = false;stopped = 0; }
 //
 // *******************************************************************************************
 
+/**
+ * @brief      The motor starts. If this is between two blocks, there is a leader to find before the next : some loaders stop
+ *             after every block, and the file has none there.
+ */
+static void _AddLeader(void) {
+    for (int p = at + AFTER_BLOCK;p >= 0 && p > at - LEADER;p--) {
+        if (p >= tapeSize) continue;
+        if (isBlock[p >> 3] & (1 << (p & 7))) {
+            if (!(isGap[p >> 3] & (1 << (p & 7)))) { at = p;bit = 0;isHigh = false;extra = LEADER * 8; }
+            return;
+        }
+        if (p <= at && tape[p] != FILL && p != at) return;                          // In the middle of one
+    }
+}
+
 void TPESetMotor(bool on,int64_t now) {
     if (on == isMotorOn) return;
     isMotorOn = on;
+    if (on && extra == 0) _AddLeader();
     if (on) edge = now + stopped; else stopped = (edge > now) ? edge - now : 0;
     if (!on) TPERecord(-1,now);
 }
@@ -195,6 +222,11 @@ static void _Next(void) {
         isGapDone = true;isHigh = true;
     } else {
         isHigh = false;
+    }
+    if (extra > 0) {
+        edge += (extra & 1) ? HALF_ZERO : HALF_ONE;
+        if (!isHigh) extra--;
+        return;
     }
     edge += (tape[at] & (1 << bit)) ? HALF_ONE : HALF_ZERO;
     if (!isHigh && ++bit == 8) { bit = 0;at++;isGapDone = false; }
@@ -252,9 +284,10 @@ void TPERecord(int level,int64_t now) {
     bits = (bits >> 1) | ((cycle < ONE_BELOW) ? 0x80 : 0);
     if (!isInBlock) {
         if (bits == FILL) fills++;
-        if (bits == SYNC && fills > 1) {                                            // Whole bytes from here
+        else if (bits != (FILL ^ 0xFF) && bits != SYNC && fills < LEAST_FILLS) fills = 0; // (A game's sound, while its tape loads.)
+        if (bits == SYNC && fills >= LEAST_FILLS) {                                            // Whole bytes from here
             uint8_t leader[LEADER];
-            const int n = (fills / 4 > LEADER) ? LEADER : fills / 4 + 1;
+            const int n = (fills / 4 >= LEADER) ? LEADER : fills / 4 + 1;
             memset(leader,FILL,n);
             _Append(leader,n);
             const uint8_t sync = SYNC;

@@ -12,8 +12,9 @@
 //      Options, on the PC :
 //
 //          -model <name>       coco2 or dragon32
-//          -load <file>        A tape or cartridge (from the PC, not the storage), and start it
+//          -load <file>        A tape, cartridge or disk (from the PC, not the storage), and start it
 //          -tape <path>        A tape on the storage. If it isn't there, it is an empty one
+//          -a -b -c -d <path>  A disk on the storage, in drive 0 to 3
 //          -cart <path>        A cartridge on the storage
 //          -realtape           Tapes at their real speed
 //          -speed <n>          Run at n times the speed, 1-16 ; 0 is flat out
@@ -42,13 +43,15 @@
 
 static ROMFILE roms[COCO_ROMS + 1] = {                                              // In COCOROM's order. Which are needed depends on the model
     { "bas12.rom",0x2000,true },{ "extbas11.rom",0x2000,true },{ "dragon_data_ltd_1-0.ic18",0x2000,true },
-    { "dragon_data_ltd_1-1.ic17",0x2000,true },{ "mc6847_charset.bin",0x0118,true },{ NULL }
+    { "dragon_data_ltd_1-1.ic17",0x2000,true },{ "mc6847_charset.bin",0x0118,true },
+    { "disk11.rom",0x2000,true },{ "ddos10.rom",0x2000,true },{ NULL }
 };
 
 static int speed = -1;
 static uint32_t framesWanted = 0;
 static const char *pictureFile = NULL,*dumpFile = NULL;
 static const char *typeText = NULL,*loadFile = NULL;
+static bool startsDisk = false;
 static bool startsTape = false;                                                     // -load had one.
 
 #ifdef CPU_DEBUGGER
@@ -88,6 +91,9 @@ static void _Options(void) {
         if (strcmp(option,"-type") == 0) typeText = value;
         if (strcmp(option,"-load") == 0) loadFile = value;
         if (strcmp(option,"-tape") == 0 && !TPEInsert(value) && !TPENew(value)) LOG("%s can't be used",value);
+        if (option[0] == '-' && option[1] >= 'a' && option[1] < 'a' + COCO_DRIVES && option[2] == '\0') {
+            if (!DSKInsert(option[1] - 'a',value)) LOG("%s can't be used as a disk",value);
+        }
         if (strcmp(option,"-cart") == 0 && !CRTInsert(value)) LOG("%s can't be used",value);
     }
 }
@@ -105,6 +111,12 @@ static bool _Load(void) {
     char where[FS_MAXFILENAMESIZE+1];
     snprintf(where,sizeof(where),"/%s",(name == NULL) ? loadFile : name + 1);
     startsTape = type != NULL && strcasecmp(type,".cas") == 0;
+    startsDisk = type != NULL && (strcasecmp(type,".dsk") == 0 || strcasecmp(type,".vdk") == 0 || strcasecmp(type,".dmk") == 0 || strcasecmp(type,".os9") == 0);
+    if (startsDisk) {
+        const bool isIn = DSKInsertData(0,where,data,size);
+        free(data);
+        return isIn;
+    }
     return startsTape ? TPEInsertData(where,data,size) : CRTInsertData(where,data,size);
 }
 
@@ -157,6 +169,7 @@ int MAINPROGRAM(void) {
     if (!_CheckROMs()) return 1;
     if (loadFile != NULL && !_Load()) return 1;
     if (startsTape) INPStartTape(); else INPRestart();
+    if (startsDisk && DSKCommand()[0] != '\0') INPTypeWhenReady(DSKCommand());
     if (typeText != NULL) INPTypeWhenReady(typeText);
     if (speed >= 0) CCOSetSpeed(speed);
     LOG("CoCo started");
@@ -180,7 +193,7 @@ int MAINPROGRAM(void) {
         if (enough) break;
         COMUpdate();
     }
-    TPESave();
+    TPESave();DSKSave();
     if (pictureFile != NULL && !_SavePicture()) return 1;
     if (dumpFile != NULL && !_SaveMemory()) return 1;
     return 0;

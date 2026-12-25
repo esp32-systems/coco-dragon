@@ -39,6 +39,7 @@
 //      JOYSTICK <n> <bits>         Hold a joystick, 0 right or 1 left : 1 left, 2 right, 4 up, 8 down, 10 button
 //      TAPE [<name>]               OK <percent> <name> : the tape and where it is, or put one in (empty, if there isn't one), or -
 //      REWIND
+//      DISK <drive> [<name>]       OK <name> : what is in a drive (0 to 3), or put one in, or - for none
 //      CARTRIDGE [<name>]          OK <name> : it, or put one in from the next reset, or - for none
 //      PAUSE, RESUME               Stop and start the CoCo
 //      RUN <frames>                Run that many frames, then pause
@@ -367,6 +368,15 @@ static void _Tape(void) {
     _AddHex((const uint8_t *)TPEWhere(),strlen(TPEWhere()));
 }
 
+static void _Disk(void) {
+    char name[FS_MAXFILENAMESIZE+1];
+    uint32_t drive;
+    if (!_Number(1,&drive) || drive >= COCO_DRIVES) { _Error("drive",0);return; }
+    if (argumentCount > 2 && (!_Name(2,name) || !DSKInsert(drive,(strcmp(name,"-") == 0) ? "" : name))) { _Error("open",0);return; }
+    _Reply("OK ");
+    _AddHex((const uint8_t *)DSKWhere(drive),strlen(DSKWhere(drive)));
+}
+
 static void _Cartridge(void) {
     char name[FS_MAXFILENAMESIZE+1];
     if (argumentCount > 1 && (!_Name(1,name) || !CRTInsert((strcmp(name,"-") == 0) ? "" : name))) { _Error("open",0);return; }
@@ -510,6 +520,7 @@ static void _Execute(void) {
     else if (strcmp(word,"JOYSTICK") == 0) _Joystick();
     else if (strcmp(word,"TAPE") == 0) _Tape();
     else if (strcmp(word,"REWIND") == 0) { TPERewind();_Reply("OK"); }
+    else if (strcmp(word,"DISK") == 0) _Disk();
     else if (strcmp(word,"CARTRIDGE") == 0) _Cartridge();
     else if (strcmp(word,"RESETKEY") == 0) { CCOPressReset();_Reply("OK"); }
     else if (strcmp(word,"RESET") == 0) _Reset();

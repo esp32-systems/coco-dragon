@@ -24,6 +24,7 @@
 #include "keyboard_module.h"
 #include "usb_keycodes.h"
 
+#define QUIET           (30)                                                        // Frames
 #define S               (0x40)                                                      // With SHIFT
 #define SAME            (0xFF)                                                      // Shifted, it is the same key with SHIFT
 
@@ -125,7 +126,9 @@ void KEYUpdate(void) {
         _Press(code & ~S);
         isShift = (code & S) != 0;
     }
-    const int typed = _Typed();
+    static int quiet = 0;                                                           // BASIC doesn't look while it uses a tape or a disk.
+    quiet = (TPEIsMoving() || FDCIsBusy(&coco.fdc)) ? 0 : quiet + 1;
+    const int typed = (quiet < QUIET) ? -1 : _Typed();
     if (typed >= 0) { _Press(typed & ~S);if (typed & S) isShift = true; }
     if (isShift) _Press(COCO_SHIFT);
 }

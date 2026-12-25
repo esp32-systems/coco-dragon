@@ -454,6 +454,8 @@ def Main():
   sound                         what was played in the last 10ms
   tape [name | -]               what tape is in, or change it (a new one, if it isn't there)
   rewind                        the tape
+  disk [drive] [name | -]       what is in the drives (0 to 3), or change it. The controller is there
+                                from the next reset
   cartridge [name | -]          what cartridge is in, or change it from the next reset (- for none)
   joy <right | left> <moves> ...  move a joystick : up down left right fire, one after another. Those
                                 joined with + go together (left+fire)
@@ -556,6 +558,12 @@ def Run(link,words,args):
     elif command == "rewind":
         Need(words,0,0,"rewind")
         link.Command("REWIND")
+    elif command == "disk":
+        Need(words,0,2,"disk [drive] [name | -]")
+        if words and words[0] not in ("0","1","2","3"): raise ControlError("The drives are 0 to 3")
+        for drive in words[0] if words else "0123":
+            name = link.Command("DISK",drive,*[ Name(w) for w in words[1:] ],timeout = 60)
+            print("{0} : {1}".format(drive,bytes.fromhex(name).decode("utf-8") or "nothing"))
     elif command == "cartridge":
         Need(words,0,1,"cartridge [name | -]")
         print(bytes.fromhex(link.Command("CARTRIDGE",*[ Name(w) for w in words ],timeout = 60)).decode("utf-8") or "None")

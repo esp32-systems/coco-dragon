@@ -33,6 +33,11 @@ void CRTSetBank(uint8_t bank) {
     MEMMap();
 }
 
+void CRTSetROM(const uint8_t *rom) {
+    CRTSetBank(0);
+    if (rom != NULL) { cocoMemory.cart[0] = rom;cocoMemory.cart[1] = NULL;MEMMap(); }
+}
+
 static void _TakeOut(void) { free(data);data = NULL;banks = 0;where[0] = '\0';CRTSetBank(0); }
 
 bool CRTInsertData(const char *name,uint8_t *new,int size) {

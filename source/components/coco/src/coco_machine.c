@@ -130,6 +130,7 @@ static void _Interrupt(PIA6821STATE *pia) {
 
 uint8_t CCOReadChip(uint16_t address) {
     if (address < 0xFF40) return PIARead(&coco.pia[(address >> 5) & 1],address & 3);
+    if (address < 0xFF60 && DSKIsFitted()) return DSKRead(address,CCONow());
     return (address >= 0xFFE0) ? MEMPeek(address) : 0xFF;
 }
 
@@ -138,6 +139,7 @@ uint8_t CCOReadChip(uint16_t address) {
  */
 void CCOWriteChip(uint16_t address,uint8_t data) {
     if (address < 0xFF40) { PIAWrite(&coco.pia[(address >> 5) & 1],address & 3,data);return; }
+    if (address < 0xFF60 && DSKIsFitted()) { DSKWrite(address,data,CCONow());return; }
     if (address == 0xFF40) CRTSetBank(data);
     if (address < 0xFFC0 || address >= 0xFFE0) return;
     const uint16_t bit = 1 << ((address >> 1) & 15),was = coco.sam;
@@ -173,7 +175,9 @@ void CCOReset(void) {
     cocoMemory.rom[1] = roms[models[coco.model].high].data;
     memset(&cpu6809,0,sizeof(cpu6809));
     MEMReset();
-    CRTSetBank(0);
+    DSKReset();
+    const uint8_t *dos = DSKIsFitted() ? roms[models[coco.model].isDragon ? ROM_DRAGON_DOS : ROM_DISK].data : NULL;
+    CRTSetROM(dos);
     CCOPressReset();
     VIDRedraw();
 }
@@ -184,10 +188,10 @@ void CCOReset(void) {
 static void KEEPINRAM(_BeginLine)(void) {
     static COCOLINE l;
     const COCOMODEL *m = &models[coco.model];
-    if (++lineNow >= m->lines) { lineNow = 0;isFrameDone = true;KEYUpdate();TPEUpdate(); }
+    if (++lineNow >= m->lines) { lineNow = 0;isFrameDone = true;KEYUpdate();TPEUpdate();DSKUpdate(); }
     const int first = m->firstLine;
     PIASetC1(&coco.pia[0],PIA_A,false);PIASetC1(&coco.pia[0],PIA_A,true);           // HS
-    if (CRTIsIn()) { PIASetC1(&coco.pia[1],PIA_B,false);PIASetC1(&coco.pia[1],PIA_B,true); } // A cartridge joins CART to the clock.
+    if (CRTIsIn() && !DSKIsFitted()) { PIASetC1(&coco.pia[1],PIA_B,false);PIASetC1(&coco.pia[1],PIA_B,true); } // A cartridge joins CART to the clock.
     if (lineNow == 0) PIASetC1(&coco.pia[0],PIA_B,true);                            // FS
     if (lineNow == first) VDGStart();
     if (lineNow == first + PICTURE_LINES) PIASetC1(&coco.pia[0],PIA_B,false);
@@ -214,7 +218,12 @@ int KEEPINRAM(CCOExecute)(int cycles) {
     while (done < cycles) {
         if (owed <= 0) _BeginLine();
         if (owed <= 0) continue;
-        const int asked = (owed < cycles - done) ? owed : cycles - done;
+        int asked = (owed < cycles - done) ? owed : cycles - done;
+        if (DSKIsFitted()) {
+            rest = owed;
+            const int next = DSKRun(CCONow());
+            if (next < asked) asked = next;
+        }
         rest = owed - asked;
         const int ran = CPUExecute(&cpu6809,asked);
         owed -= ran;done += ran;

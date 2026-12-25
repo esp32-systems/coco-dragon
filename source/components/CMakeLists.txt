@@ -15,7 +15,7 @@
 #
 # *******************************************************************************************
 
-set(LIBRARY_PARTS common display usb keyboard hid sound storage roms network cpu6809 pia6821 coco control)
+set(LIBRARY_PARTS common display usb keyboard hid sound storage roms network cpu6809 pia6821 wd1793 coco control)
 
 set(LIBRARY_SOURCES "")
 set(LIBRARY_INCLUDES include)

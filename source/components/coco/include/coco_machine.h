@@ -15,6 +15,7 @@
 #include <stdbool.h>
 #include "cpu_module.h"
 #include "pia6821_module.h"
+#include "wd1793_module.h"
 #include "roms_module.h"
 
 #define COCO_RAM        (0x10000)
@@ -22,11 +23,12 @@
 #define COCO_LINE       (57)                                                        // Cycles of the slow clock
 #define COCO_WIDTH      (320)                                                       // What is shown : 256 x 192, and some of the border
 #define COCO_LINES      (240)
+#define COCO_DRIVES     (4)
 #define COCO_KEYS       (56)
 #define COCO_SHIFT      (55)                                                        // A key : its column (PB) + 8 x its row (PA), as the CoCo has them
 
 //      The ROMs, in the order that CCOSetROMs() has them
-typedef enum { ROM_BASIC,ROM_EXTENDED,ROM_DRAGON_LOW,ROM_DRAGON_HIGH,ROM_VDG,COCO_ROMS } COCOROM;
+typedef enum { ROM_BASIC,ROM_EXTENDED,ROM_DRAGON_LOW,ROM_DRAGON_HIGH,ROM_VDG,ROM_DISK,ROM_DRAGON_DOS,COCO_ROMS } COCOROM;
 
 enum { MODEL_COCO2,MODEL_DRAGON32,MODELS };
 
@@ -51,6 +53,7 @@ typedef struct {
     int model;
     uint16_t sam;                                                                   // Its 16 bits : V0-2 F0-6 P1 R0-1 M0-1 TY
     PIA6821STATE pia[2];
+    FDC fdc;
     uint8_t mode;                                                                   // PIA 1's port B : the VDG's pins
     uint8_t joystick[4];                                                            // 0-63 : right across, down, left across, down
     uint8_t buttons;                                                                // 1 right, 2 left
@@ -119,11 +122,24 @@ void TPEUpdate(void);                                                           
 void TPESave(void);                                                                 // What was recorded
 void TPESetFast(bool on);                                                           // Flat out while the motor is on
 bool TPEGetFast(void);
+//      coco_disk.c
+bool DSKInsert(int drive,const char *name);                                         // A .dsk file on the storage, or "" for none
+bool DSKInsertData(int drive,const char *name,const uint8_t *data,int size);        // Or one that has been read
+const char *DSKWhere(int drive);
+const char *DSKCommand(void);                                                       // What to type to start the one in drive 0, or ""
+bool DSKIsFitted(void);                                                             // There is a controller, since the last reset
+void DSKReset(void);
+void DSKSave(void);                                                                 // What was written
+void DSKUpdate(void);                                                               // Each frame : saves it, when it is quiet
+int DSKRun(int64_t now);                                                            // Cycles until it next has something to do
+uint8_t DSKRead(uint16_t address,int64_t now);                                      // $FF40-$FF5F
+void DSKWrite(uint16_t address,uint8_t data,int64_t now);
 //      coco_cartridge.c
 bool CRTInsert(const char *name);                                                   // On the storage, or "" for none. It is there from the next reset
 bool CRTInsertData(const char *name,uint8_t *data,int size);                        // Or one that has been read (freed here)
 const char *CRTWhere(void);
 void CRTSetBank(uint8_t bank);                                                      // $FF40, for those over 16K
+void CRTSetROM(const uint8_t *rom);                                                 // The disk controller's 8K, instead of a cartridge, or NULL
 bool CRTIsIn(void);
 //      coco_run.c
 bool CCOUpdate(void);                                                               // Run a frame, if it is time for one
