@@ -463,6 +463,7 @@ def Main():
   pause / resume                stop and start it
   run <frames>                  run that many frames, then pause
   profile [core] [lines]        where the board's time goes, by function or line, over 2 seconds
+  turbo [n]                     the 6809's (0 or 1)
   speed [n]                     show or set the speed : 1-16 times, 0 flat out
   status                        paused or not, and the frame count
   network                       its state, and its address
@@ -600,6 +601,9 @@ def Run(link,words,args):
         Need(words,0,1,"speed [n]")
         n = int(link.Command("SPEED",*["{0:X}".format(int(w)) for w in words]),16)
         print("Flat out" if n == 0 else "{0} times real speed".format(n))
+    elif command == "turbo":
+        Need(words,0,1,"turbo [0|1]")
+        print("turbo" if link.Command("TURBO",*words) == "1" else "real")
     elif command == "network":
         Need(words,0,0,"network")
         state,address = (link.Command("NETWORK").split(" ",1) + [""])[:2]

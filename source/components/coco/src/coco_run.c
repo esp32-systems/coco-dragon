@@ -18,6 +18,7 @@
 #include "cpu_debugger.h"
 #endif
 
+#define TURBO_PERCENT   (95)                                                        // Of a frame, for turbo. The rest is USB and so on
 #define SEEN_US         (16000)                                                     // Faster than real : drawn this often,
 #define LATE_US         (40000)                                                     // and when late, this often
 
@@ -103,6 +104,7 @@ bool CCOUpdate(void) {
     statistics.frames++;
     const int taken = COMClockMicroseconds() - now;
     statistics.busy += taken;
+    if (speed != 0) CCOAdjustTurbo(taken,(int)frameTime / speed * TURBO_PERCENT / 100);
     if (framesLeft != 0) framesLeft--;
     return true;
 }

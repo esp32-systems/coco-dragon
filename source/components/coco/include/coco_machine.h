@@ -34,7 +34,7 @@ typedef enum { ROM_BASIC,ROM_EXTENDED,ROM_DRAGON_LOW,ROM_DRAGON_HIGH,ROM_VDG,ROM
 enum { MODEL_COCO2,MODEL_DRAGON32,MODEL_DRAGON64,MODEL_COCO3,MODELS };
 
 typedef struct {
-    const char *name;
+    const char *name,*title;                                                        // For options, and to be read
     int ram;                                                                        // K
     bool isDragon;                                                                  // Its keyboard is wired differently, and it is 50Hz
     int crystal;                                                                    // Hz. The slow clock is a 16th of it
@@ -87,7 +87,7 @@ typedef struct {
 
 //      coco_machine.c
 bool CCOInitialise(void);                                                           // false if there isn't enough memory
-void CCOSetROMs(const ROMFILE *roms);                                               // In COCOROM's order, before CCOReset()
+void CCOSetROMs(ROMFILE *roms);                                                     // In COCOROM's order, before CCOReset()
 const COCOMODEL *CCOGetModelInfo(int model);
 const char *CCOMissingROMs(int model);                                              // The files that it can't start without, or ""
 void CCOReset(void);                                                                // Turn it off, and on
@@ -103,6 +103,9 @@ int CCOFrameTime(void);                                                         
 int CCOLine(void);
 uint8_t CCOReadChip(uint16_t address);                                              // $FF00-$FFFF, for the CPU
 void CCOWriteChip(uint16_t address,uint8_t data);
+void CCOSetTurbo(bool on);                                                          // The 6809 has all the time there is
+bool CCOGetTurbo(void);
+void CCOAdjustTurbo(int taken,int most);                                            // After a frame, microseconds
 void CCOSetGIMELines(bool irq,bool firq);
 //      coco_memory.c
 bool MEMInitialise(void);

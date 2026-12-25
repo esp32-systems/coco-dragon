@@ -19,6 +19,7 @@
 //          -colours <n>        NTSC's false colours : 0 none, 1 or 2 which way round
 //          -monitor <name>     A CoCo 3's : tv or rgb
 //          -realtape           Tapes at their real speed
+//          -turbo              The 6809 as fast as it will go
 //          -speed <n>          Run at n times the speed, 1-16 ; 0 is flat out
 //          -frames <n>         Run for n frames, then close
 //          -screenshot <file>  Save the display (a PPM file on the PC) when it closes
@@ -32,6 +33,7 @@
 #include "control_module.h"
 #include "network_module.h"
 #include "input.h"
+#include "menu.h"
 #ifdef CPU_DEBUGGER
 #include "cpu_debugger.h"
 #endif
@@ -51,6 +53,7 @@ static ROMFILE roms[COCO_ROMS + 1] = {                                          
 };
 
 static int speed = -1;
+static bool isModelAsked = false;                                                   // With -model
 static uint32_t framesWanted = 0;
 static const char *pictureFile = NULL,*dumpFile = NULL;
 static const char *typeText = NULL,*loadFile = NULL;
@@ -81,11 +84,12 @@ static void _Options(void) {
         if (strcmp(option,"-debug") == 0) DBGStartStopped();
         #endif
         if (strcmp(option,"-realtape") == 0) TPESetFast(false);
+        if (strcmp(option,"-turbo") == 0) CCOSetTurbo(true);
         if (value == NULL) continue;
         if (strcmp(option,"-model") == 0) {
             int model = 0;
             while (model < MODELS && strcasecmp(value,CCOGetModelInfo(model)->name) != 0) model++;
-            if (model < MODELS) CCOSetModel(model); else LOG("There is no %s",value);
+            if (model < MODELS) { CCOSetModel(model);isModelAsked = true; } else LOG("There is no %s",value);
         }
         if (strcmp(option,"-speed") == 0) speed = atoi(value);
         if (strcmp(option,"-frames") == 0) framesWanted = atoi(value);
@@ -143,10 +147,17 @@ static bool _SaveMemory(void) {
 }
 
 /**
- * @brief      Only the ROMs of the model that was chosen have to be there. Wait for them.
+ * @brief      Only the ROMs of the model that was chosen have to be there. Without them, use a model that has its own, unless
+ *             this one was asked for. If there is none, wait for them.
  */
 static bool _CheckROMs(void) {
     if (CCOMissingROMs(CCOGetModel())[0] == '\0') return true;
+    for (int i = 0;i < MODELS && !isModelAsked;i++) {
+        if (CCOMissingROMs(i)[0] != '\0') continue;
+        LOG("There are no ROMs for the %s, so it is the %s",CCOGetModelInfo(CCOGetModel())->title,CCOGetModelInfo(i)->title);
+        CCOSetModel(i);
+        return true;
+    }
     const COCOMODEL *m = CCOGetModelInfo(CCOGetModel());
     roms[m->low].isOptional = roms[m->high].isOptional = false;
     CTLSetWaiting(true);
@@ -170,6 +181,8 @@ int MAINPROGRAM(void) {
     #ifdef CPU_DEBUGGER
     DBGSetMachine(&debugged);
     #endif
+    SETSetVolume(SETGetVolume());
+    SETLoad();
     _Options();
     if (!_CheckROMs()) return 1;
     if (loadFile != NULL && !_Load()) return 1;
@@ -183,6 +196,7 @@ int MAINPROGRAM(void) {
         const uint64_t from = COMClockMicroseconds();
         bool enough = false;
         CTLUpdate();
+        if (MENUpdate()) { COMUpdate();continue; }
         INPUpdate();
         while (CCOUpdate()) {
             INPFrame();

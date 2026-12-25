@@ -27,20 +27,24 @@
 #define SAM_FAST        (0x1000)                                                    // R1
 #define FS_LINES3       (6)
 #define ACIA_EMPTY      (0x10)                                                      // It has sent everything.
+#define TURBO_MOST      (32)                                                        // Times as fast
 #define MIDDLE          (32)                                                        // Of a joystick
 
 static const COCOMODEL models[MODELS] = {
-    { "coco2",64,false,14318180,262,38,ROM_EXTENDED,ROM_BASIC },
-    { "dragon32",32,true,14218000,312,63,ROM_DRAGON_LOW,ROM_DRAGON_HIGH },
-    { "dragon64",64,true,14218000,312,63,ROM_DRAGON64,ROM_DRAGON64 },
-    { "coco3",512,false,14318180,263,38,ROM_COCO3,ROM_COCO3 }
+    { "coco2","CoCo 2",64,false,14318180,262,38,ROM_EXTENDED,ROM_BASIC },
+    { "dragon32","Dragon 32",32,true,14218000,312,63,ROM_DRAGON_LOW,ROM_DRAGON_HIGH },
+    { "dragon64","Dragon 64",64,true,14218000,312,63,ROM_DRAGON64,ROM_DRAGON64 },
+    { "coco3","CoCo 3",512,false,14318180,263,38,ROM_COCO3,ROM_COCO3 }
 };
 
 COCO coco;
-static const ROMFILE *roms = NULL;
+static ROMFILE *roms = NULL;                                                        // Those that main.c has
+
 static int nextModel = MODEL_COCO2,lineNow = 0,owed = 0;
 static int64_t slowCycles = 0;
 static int rest = 0;                                                                // Of the line, after what CPUExecute() was asked for
+static bool turbo = false;
+static int turboRate = 1,lineRate = 1;                                              // Times as fast, and CPU cycles in a slow one, in this line
 static bool isDrawn = false,isFrameDone = false;
 static uint8_t acia[4];                                                             // The Dragon 64's 6551, with nothing connected
 static bool isAllNew = false;                                                       // The CPU has forgotten its lines
@@ -51,18 +55,51 @@ int CCOGetModel(void) { return nextModel; }
 int64_t CCOClock(void) { return slowCycles; }
 int64_t KEEPINRAM(CCONow)(void) {
     const int left = rest + cpu6809.remaining;
-    return slowCycles - ((coco.sam & SAM_FAST) ? left / 2 : left);
+    return slowCycles - ((lineRate == 1) ? left : left / lineRate);
 }
+
+/**
+ * @brief      Turbo : only the CPU is faster, and it has all the time there is. Not when a tape moves, as the CPU times that.
+ */
+void CCOSetTurbo(bool on) { turbo = on;turboRate = 1; }
+bool CCOGetTurbo(void) { return turbo; }
+
+/**
+ * @brief      After a frame : change turbo's speed for what is left of the time.
+ *
+ * @param[in]  taken  Microseconds that the frame took
+ * @param[in]  most   What it can take
+ */
+void CCOAdjustTurbo(int taken,int most) {
+    if (!turbo || taken <= 0) return;
+    int better = turboRate * most / taken;
+    if (better > turboRate + 1) better = turboRate + 1;                             // Slowly up, but straight down.
+    turboRate = (better < 1) ? 1 : (better > TURBO_MOST) ? TURBO_MOST : better;
+}
+
 int CCOClockRate(void) { return models[coco.model].crystal / 16; }
 int CCOFrameTime(void) { return (int)((int64_t)models[coco.model].lines * COCO_LINE * 1000000 / CCOClockRate()); }
 int CCOLine(void) { return lineNow; }
 
-void CCOSetROMs(const ROMFILE *files) { roms = files;VDGSetFont(files[ROM_VDG].data);GMESetFont(files[ROM_GIME].data);VDGSetFalseColours(VDGGetFalseColours()); }
+void CCOSetROMs(ROMFILE *files) { roms = files;VDGSetFont(files[ROM_VDG].data);GMESetFont(files[ROM_GIME].data);VDGSetFalseColours(VDGGetFalseColours()); }
+
+/**
+ * @brief      Load any that have been put there since. It doesn't wait for them.
+ */
+static void _LookForROMs(void) {
+    static ROMFILE all[COCO_ROMS + 1];
+    if (roms == NULL) return;
+    for (int i = 0;i < COCO_ROMS;i++) { all[i] = roms[i];all[i].isOptional = true; }
+    if (!ROMLoad("coco",all,NULL)) return;
+    for (int i = 0;i < COCO_ROMS;i++) roms[i].data = all[i].data;
+    CCOSetROMs(roms);
+}
 
 const char *CCOMissingROMs(int model) {
     static char text[80];
     text[0] = '\0';
     const COCOROM needed[2] = { models[model].low,models[model].high };
+    if (roms[needed[0]].data == NULL || roms[needed[1]].data == NULL) _LookForROMs();// (They may have come since it started.)
     for (int i = 0;i < 2;i++) if (roms[needed[i]].data == NULL && (i == 0 || needed[1] != needed[0])) {
         if (text[0] != '\0') strcat(text,", ");
         strcat(text,roms[needed[i]].name);
@@ -221,7 +258,9 @@ void CCOReset(void) {
 }
 
 static void KEEPINRAM(_NextLine)(void) {
-    owed += (coco.sam & SAM_FAST) ? COCO_LINE * 2 : COCO_LINE;
+    lineRate = (coco.sam & SAM_FAST) ? 2 : 1;
+    if (turbo && !TPEIsMoving()) lineRate *= turboRate;
+    owed += COCO_LINE * lineRate;
     AUDAdvance(slowCycles);
     slowCycles += COCO_LINE;
 }

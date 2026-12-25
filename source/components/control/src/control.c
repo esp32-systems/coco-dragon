@@ -43,6 +43,7 @@
 //      CARTRIDGE [<name>]          OK <name> : it, or put one in from the next reset, or - for none
 //      PAUSE, RESUME               Stop and start the CoCo
 //      RUN <frames>                Run that many frames, then pause
+//      TURBO [<n>]                 OK <n> : the 6809's, 0 or 1
 //      SPEED [n]                   OK <n> : times real speed, 0 flat out
 //      KEYS <modifiers> [codes]    Hold these USB keys (hex pairs, 6 at most), until the next KEYS
 //      NETWORK [<in>]              OK <state> <address> : 0 off, 1 broken, 2 no cable, 3 no address,
@@ -392,6 +393,12 @@ static void _Type(void) {
     _Reply("OK");
 }
 
+static void _Turbo(void) {
+    uint32_t n;
+    if (_Number(1,&n)) CCOSetTurbo(n != 0);
+    _Reply("OK");_AddText(" %X",CCOGetTurbo());
+}
+
 static void _Speed(void) {
     uint32_t n;
     if (argumentCount > 1) {
@@ -528,6 +535,7 @@ static void _Execute(void) {
     else if (strcmp(word,"RESUME") == 0) { CCOPause(false);_Reply("OK"); }
     else if (strcmp(word,"RUN") == 0) _Run();
     else if (strcmp(word,"SPEED") == 0) _Speed();
+    else if (strcmp(word,"TURBO") == 0) _Turbo();
     else if (strcmp(word,"REPORT") == 0) _Report();
     else if (strcmp(word,"NETWORK") == 0) _Network();
     else if (strcmp(word,"KEYS") == 0) _Keys();

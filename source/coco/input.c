@@ -18,6 +18,7 @@
 #include "coco_machine.h"
 #include "usb_keycodes.h"
 #include "input.h"
+#include "menu.h"
 
 #define CTRL            (0x11)                                                      // Either
 #define SCREEN          (0x0400)
@@ -28,14 +29,16 @@
 #define RUN_AFTER       (45)                                                        // Frames after the motor stops, that it has loaded
 #define DEAD            (16)                                                        // A stick this near its middle is there
 
-static volatile bool resetWanted = false;
+static volatile bool resetWanted = false,turboWanted = false;
 static char *toType = NULL;
 static int readyFrames = 0,waitFrames = 0;
 static enum { NOTHING,LOADS,LOADED } starting = NOTHING;                            // A BASIC program on a tape needs RUN as well
 static int stillFrames = 0;
 
 static void _KeyChanged(uint8_t code,uint8_t modifiers,bool isDown) {               // (This is in the keyboard's task.)
-    if (isDown && code == KEY_ESC && (modifiers & CTRL)) resetWanted = true;
+    if (!isDown || MENKey(code)) return;
+    if (code == KEY_ESC && (modifiers & CTRL)) resetWanted = true;
+    if (code == KEY_F12 && (modifiers & CTRL)) turboWanted = true;
 }
 
 void INPInitialise(void) { KBDSetKeyHandler(_KeyChanged); }
@@ -95,5 +98,6 @@ void INPUpdate(void) {
         if (p == NULL || !p->connected) KEYSetJoystick(i,32,32,false);
         else KEYSetJoystick(i,_Stick(p->lx,p->dx),_Stick(p->ly,p->dy),p->a || p->b || p->x || p->y);
     }
+    if (turboWanted) { turboWanted = false;CCOSetTurbo(!CCOGetTurbo()); }
     if (resetWanted) { resetWanted = false;INPRestart(); }
 }
