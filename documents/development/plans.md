@@ -52,7 +52,7 @@ Each is done on the PC and builds for the board, and is committed when it is don
 - [x] The menu, settings and turbo : 11 times as fast on the board, as a CoCo 2.
 - [x] It builds for Windows.
 - [x] All the documents.
-- [ ] Its repository, and version 1.0.
+- [x] Its repository, and version 1.0.
 
 ## Its clocks
 

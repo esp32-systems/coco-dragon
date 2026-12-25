@@ -1,5 +1,9 @@
 # Changes, newest first
 
+## 25th December 2026 : version 1.0
+
+- **Version 1.0 is released.**
+
 ## 25th December 2026
 
 - The documents, and GitHub's builds.
