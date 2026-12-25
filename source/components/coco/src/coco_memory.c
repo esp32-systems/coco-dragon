@@ -34,6 +34,7 @@ CPU6809STATE cpu6809;
 #define CPU_READ(cpu,address)       (((address) >= CHIPS) ? CCOReadChip(address) : CPU_FETCH(cpu,address))
 #define CPU_WRITE(cpu,address,data) { if ((address) >= CHIPS) CCOWriteChip(address,data); \
                                       else cocoMemory.write[(address) / COCO_PAGE][(address) & (COCO_PAGE - 1)] = (data); }
+#define CPU_READ_AT(cpu,address,next) (((address) >= CHIPS) ? ((cpu)->pc = (next),CCOReadChip(address)) : CPU_FETCH(cpu,address)) // (coco_gime.c looks at it.)
 #include "cpu_execute.h"
 
 static uint8_t *_Allocate(int size) {

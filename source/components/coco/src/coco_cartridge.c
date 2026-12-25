@@ -29,13 +29,13 @@ const char *CRTWhere(void) { return where; }
 bool CRTIsIn(void) { return data != NULL; }
 
 void CRTSetBank(uint8_t bank) {
-    for (int i = 0;i < 2;i++) cocoMemory.cart[i] = (data != NULL) ? data + (bank % banks) * BANK + i * (BANK / 2) : NULL;
+    for (int i = 0;i < 4;i++) cocoMemory.cart[i] = (data != NULL) ? data + ((bank + i / 2) % banks) * BANK + (i & 1) * (BANK / 2) : NULL;
     MEMMap();
 }
 
 void CRTSetROM(const uint8_t *rom) {
     CRTSetBank(0);
-    if (rom != NULL) { cocoMemory.cart[0] = rom;cocoMemory.cart[1] = NULL;MEMMap(); }
+    if (rom != NULL) { cocoMemory.cart[0] = rom;cocoMemory.cart[1] = cocoMemory.cart[2] = cocoMemory.cart[3] = NULL;MEMMap(); }
 }
 
 static void _TakeOut(void) { free(data);data = NULL;banks = 0;where[0] = '\0';CRTSetBank(0); }

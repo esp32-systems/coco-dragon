@@ -90,14 +90,18 @@ void GMESetFont(const uint8_t *rom) {
 }
 const uint8_t *GMEFont(int c) { return font[c]; }
 
-static uint32_t _Colour(uint8_t c,bool isRGB) {
+static uint32_t _Colour(uint8_t c,bool isRGB,bool isGrey) {
+    if (!isRGB && isGrey) {                                                         // Its colour signal is off.
+        const uint32_t t = television[c];
+        return (((t >> 16) * 77 + ((t >> 8) & 0xFF) * 151 + (t & 0xFF) * 28) >> 8) * 0x010101;
+    }
     if (!isRGB) return television[c];
     return (((c >> 4) & 2) | ((c >> 2) & 1)) * 0x550000 | (((c >> 3) & 2) | ((c >> 1) & 1)) * 0x005500 | (((c >> 2) & 2) | (c & 1)) * 0x000055;
 }
 
 void GMEColours(const COCOLINE *l,uint32_t *colours) {
-    for (int i = 0;i < 16;i++) colours[i] = _Colour(l->palette[i],l->isRGB);
-    colours[BORDER] = _Colour(l->border,l->isRGB);
+    for (int i = 0;i < 16;i++) colours[i] = _Colour(l->palette[i],l->isRGB,l->isGrey);
+    colours[BORDER] = _Colour(l->border,l->isRGB,l->isGrey);
 }
 
 static void KEEPINRAM(_Text)(const COCOLINE *l,uint8_t *to,int each) {

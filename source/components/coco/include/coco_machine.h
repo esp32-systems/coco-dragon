@@ -51,7 +51,7 @@ typedef struct {
     uint8_t *write[COCO_PAGES];
     const uint8_t *vectors;                                                         // $FFE0-$FFFF, which are always from a ROM
     uint8_t *all;                                                                   // A CoCo 3's 512K
-    const uint8_t *rom[2],*cart[2];                                                 // 8K each. The cartridge's are at $C000 and $E000
+    const uint8_t *rom[2],*cart[4];                                                 // 8K each. The cartridge's are at $C000 and $E000, and a CoCo 3's $8000 and $A000
     uint8_t *nothing,*nowhere;                                                      // Reads as $FF ; writes are lost
 } COCOMEMORY;
 
@@ -74,7 +74,7 @@ typedef enum { LINE_VDG,LINE_LEGACY,LINE_GIME } LINEKIND;                       
 typedef struct {                                                                    // A line to be drawn
     uint32_t line;
     uint8_t kind,mode,resolution,row;                                               // LINE_GIME's $FF98 and $FF99, and the line of a character
-    uint8_t border,isBlinking,bytes,isRGB;
+    uint8_t border,isBlinking,bytes,isRGB,isGrey;
     uint8_t palette[16];
     uint8_t pixels[COCO_WIDTH];                                                     // (Written in words.) For LINE_GIME, the bytes
 } COCOLINE;

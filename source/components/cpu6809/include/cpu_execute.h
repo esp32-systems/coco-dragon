@@ -49,6 +49,9 @@
 #ifndef CPU_FETCH
 #define CPU_FETCH(cpu,address)  CPU_READ(cpu,address)
 #endif
+#ifndef CPU_READ_AT
+#define CPU_READ_AT(cpu,address,next) CPU_READ(cpu,address)                          // An operand, and where the next instruction is
+#endif
 
 //
 //      16 bit accesses, high byte first (as functions so the order of access is defined)
@@ -90,7 +93,7 @@ void CPUReset(CPU6809STATE *cpu) {
 //
 //      Memory
 //
-#define RD(ad)          ((uint32_t)CPU_READ(cpu,(uint16_t)(ad)))
+#define RD(ad)          ((uint32_t)CPU_READ_AT(cpu,(uint16_t)(ad),pc))
 #define WR(ad,d)        CPU_WRITE(cpu,(uint16_t)(ad),(uint8_t)(d))
 #define RD16(ad)        _CPURead16(cpu,(uint16_t)(ad))
 #define WR16(ad,d)      _CPUWrite16(cpu,(uint16_t)(ad),(d))

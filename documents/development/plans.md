@@ -44,11 +44,15 @@ Each is done on the PC and builds for the board, and is committed when it is don
 
 ### 4. The CoCo 3
 
-- [ ] The GIME : memory, its text and graphics, interrupts and the timer, 1.79MHz. OS-9 level 2.
+- [x] The GIME : memory, its text and graphics, interrupts and the timer, 1.79MHz. OS-9 level 2 starts, on the PC and the board. 16 cartridges and 23 disks look as they do in MAME, or better.
+- [x] On the board it is 29% of core 0 at the slow speed, and 48% at 1.79MHz.
 
 ### 5. Finishing
 
-- [ ] The menu, settings, turbo, Windows, and all the documents. Its repository, and version 1.0.
+- [x] The menu, settings and turbo : 11 times as fast on the board, as a CoCo 2.
+- [x] It builds for Windows.
+- [ ] All the documents.
+- [ ] Its repository, and version 1.0.
 
 ## Its clocks
 

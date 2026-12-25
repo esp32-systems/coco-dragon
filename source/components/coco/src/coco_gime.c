@@ -56,7 +56,7 @@ bool GMEIsDiskOn(void) { return (g.reg[INIT0] & HAS_DISK) != 0; }
 
 static const uint8_t *_ROM(int page,int block) {
     const uint8_t mode = g.reg[INIT0] & 3;
-    if (mode == 3 || (mode < 2 && block >= 0x3E)) return cocoMemory.cart[page & 1];
+    if (mode == 3 || (mode < 2 && block >= 0x3E)) return cocoMemory.cart[(page & 3) ^ 2];
     return (cocoMemory.rom[0] == NULL) ? NULL : cocoMemory.rom[0] + (page & 3) * BLOCK;
 }
 
@@ -119,11 +119,16 @@ void GMEReset(void) {
     g.isLegacy = true;
 }
 
+/**
+ * @brief      What isn't connected reads as the last byte on the bus : the CPU has just read that of the next instruction.
+ *             Tetris needs it, to find out that this is a CoCo 3.
+ */
 uint8_t GMERead(uint16_t address) {
+    const uint8_t bus = MEMPeek(cpu6809.pc);
     const int r = address & 15;
-    if (address >= 0xFFB0) return g.palette[r] | 0x40;                              // (The top bits aren't connected.)
-    if (address >= 0xFFA0) return g.map[r] | 0x40;
-    uint8_t d = 0x1B;
+    if (address >= 0xFFB0) return g.palette[r] | (bus & 0xC0);
+    if (address >= 0xFFA0) return g.map[r] | (bus & 0xC0);
+    uint8_t d = bus;
     if (r == ENABLE_IRQ) { d = g.irq;g.irq = 0;_Lines(); }
     if (r == ENABLE_FIRQ) { d = g.firq;g.firq = 0;_Lines(); }
     return d;
@@ -201,7 +206,7 @@ int KEEPINRAM(GMEBeginLine)(int line,COCOLINE *l) {
     if (g.isBody && g.bodyLeft-- <= 0) { g.isBody = false;GMEInterrupt(GIME_VERTICAL); }
     COCOLINE *to = (shown >= 0 && shown < COCO_LINES) ? l : NULL;
     if (to != NULL) {
-        to->line = shown;to->isRGB = isRGB;to->isBlinking = g.isBlinking;
+        to->line = shown;to->isRGB = isRGB;to->isGrey = (g.reg[MODE] & 0x10) != 0;to->isBlinking = g.isBlinking;
         to->mode = to->resolution = to->row = to->bytes = 0;
         memcpy(to->palette,g.palette,16);
         to->border = g.isLegacy ? (!(coco.mode & 0x80) ? 0 : (coco.mode & 8) ? 0x3F : 0x12) : g.reg[BORDER] & 0x3F;
