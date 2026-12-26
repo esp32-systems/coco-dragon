@@ -17,7 +17,7 @@
 #
 import glob,os,shutil,subprocess,sys,tempfile
 
-REPOSITORY = "esp32-systems/coco-dragon"
+REPOSITORY = "esp32-systems/tandy-coco-dragon"
 NAME = "coco-board"
 
 def Esptool():
