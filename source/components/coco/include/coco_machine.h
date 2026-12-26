@@ -166,6 +166,8 @@ bool TPEGetFast(void);
 //      coco_disk.c
 bool DSKInsert(int drive,const char *name);                                         // A .dsk file on the storage, or "" for none
 bool DSKInsertData(int drive,const char *name,const uint8_t *data,int size);        // Or one that has been read
+const char *DSKNewType(void);                                                       // ".dsk", or ".vdk" for a Dragon
+bool DSKCreate(const char *name);                                                   // Make an empty one's file
 const char *DSKWhere(int drive);
 const char *DSKCommand(void);                                                       // What to type to start the one in drive 0, or ""
 bool DSKIsFitted(void);                                                             // There is a controller, since the last reset

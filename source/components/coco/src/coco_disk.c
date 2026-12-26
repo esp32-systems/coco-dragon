@@ -180,6 +180,37 @@ static void _MakeCommand(const FDCDISK *d) {
     free(sectors);
 }
 
+const char *DSKNewType(void) { return CCOGetModelInfo(CCOGetModel())->isDragon ? ".vdk" : ".dsk"; }
+
+/**
+ * @brief      Make an empty disk's file, as the machine that it is now formats one : a CoCo's, or DragonDOS's.
+ */
+bool DSKCreate(const char *name) {
+    enum { COCO_TRACKS = 35,COCO_DIRECTORY = 17,GRANULES = 68,DRAGON_TRACKS = 40,DRAGON_DIRECTORY = 20,DRAGON_COPY = 16,ENTRIES = 10,ENTRY = 25 };
+    static uint8_t track[TRACK_DATA];
+    static const uint8_t vdk[12] = { 'd','k',12,0,0x10,0x10,'N',0,DRAGON_TRACKS,1 };
+    const bool isDragon = CCOGetModelInfo(CCOGetModel())->isDragon;
+    const int32_t h = STGIsAvailable() ? FSOpenMode((char *)name,FSMODE_CREATE | FSMODE_WRITE) : -1;
+    bool ok = h >= 0;
+    if (isDragon && ok) ok = FSWrite(h,(uint8_t *)vdk,sizeof(vdk)) == sizeof(vdk);
+    for (int t = 0;t < (isDragon ? DRAGON_TRACKS : COCO_TRACKS) && ok;t++) {
+        memset(track,isDragon ? 0xE5 : 0xFF,sizeof(track));
+        if (!isDragon && t == COCO_DIRECTORY) memset(track + SECTOR_SIZE + GRANULES,0,SECTOR_SIZE - GRANULES); // Sector 2 has what is free.
+        if (isDragon && (t == DRAGON_DIRECTORY || t == DRAGON_COPY)) {
+            memset(track,0,sizeof(track));
+            for (int s = 0;s < DRAGON_TRACKS * SECTORS;s++) {                       // A bit for each sector, 1 if it's free. The first 180 bytes
+                const bool isUsed = s / SECTORS == DRAGON_DIRECTORY || s / SECTORS == DRAGON_COPY;
+                if (!isUsed) track[s >> 3] |= 1 << (s & 7);
+            }
+            track[0xFC] = DRAGON_TRACKS;track[0xFD] = SECTORS;track[0xFE] = ~DRAGON_TRACKS;track[0xFF] = ~SECTORS;
+            for (int s = 2;s < SECTORS;s++) for (int e = 0;e < ENTRIES;e++) track[s * SECTOR_SIZE + e * ENTRY] = 0x89; // None, and none after
+        }
+        ok = FSWrite(h,track,TRACK_DATA) == TRACK_DATA;
+    }
+    if (h >= 0) ok = FSClose(h) >= 0 && ok;
+    return ok;
+}
+
 bool DSKInsertData(int drive,const char *name,const uint8_t *data,int size) {
     FDCDISK *d = &coco.fdc.disk[drive],new = { NULL };
     int header = 0,newKind = PLAIN,perTrack = SECTORS;
