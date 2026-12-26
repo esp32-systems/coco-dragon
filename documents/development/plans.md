@@ -67,7 +67,7 @@ MAME is on this PC, to compare with.
 
 ## After version 1.0
 
-- [ ] 1. Version 1.1 : empty disks, and less of core 0
+- [x] 1. Version 1.1 : empty disks, and less of core 0
 
 ## Put off till later
 
