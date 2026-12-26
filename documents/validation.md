@@ -53,3 +53,13 @@ On the PC, 26th December 2026, from pressing Enter to the game taking the screen
 | Zaxxon | 14.4 seconds | under 1 |
 | Bedlam | 11.8 seconds | under 1 |
 | Space Assault | 3.9 seconds | under 1 |
+
+## Games on disk
+
+102 game disks from the TOSEC archive were started on the PC, on 26th December 2026, each run for a minute or more, and its picture looked at. 96 start. Some are for the CoCo 3 though they don't say so : on a CoCo 2 they stop with an error, as they should. Three are the second disks of games. The other three :
+
+| | |
+| --- | --- |
+| Mind-Roll | Someone's conversion of the cartridge. It stops in MAME too |
+| Dino Wars | The file on the disk is damaged |
+| Space Intruders | It sees that it is a copy, and says so |
