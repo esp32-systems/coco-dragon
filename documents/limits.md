@@ -7,7 +7,6 @@
 - Hard disks, and double-sided `.dsk` files that don't say that they are (`.dmk` and `.vdk` do).
 - More than 512K in a CoCo 3, and its 50Hz models.
 - A Color Computer 1's older ROMs, and less than 64K.
-- A new blank disk can't be made from the menu : copy a blank `.dsk` file.
 
 ## What differs
 

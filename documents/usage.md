@@ -50,7 +50,7 @@ Gamepads are the joysticks, and the first is the right one. Any of the four butt
 
 "Restart, and load the tape" types `CLOAD` or `CLOADM` as the tape needs, and runs it. While the tape moves everything goes as fast as it can, unless "Tapes" in the menu is "Real".
 
-To save, choose "(a new one)" for the tape, then `CSAVE "NAME"`. Its file is made when something is recorded.
+To save, choose "(make an empty one here)" for the tape, then `CSAVE "NAME"`. Its file is made when something is recorded.
 
 ## Disks
 
@@ -59,7 +59,7 @@ To save, choose "(a new one)" for the tape, then `CSAVE "NAME"`. Its file is mad
 | CoCo | `DIR`, `RUN "NAME"`, `LOADM "NAME":EXEC`, `DOS` for OS-9 |
 | Dragon | `DIR`, `RUN "NAME"`, `BOOT` |
 
-`.dsk`, `.jvc`, `.vdk`, `.dmk` and `.os9` files can be used. The controller is only there if a disk was in a drive when the computer restarted. What is written to a disk is saved soon after the last of it.
+`.dsk`, `.jvc`, `.vdk`, `.dmk` and `.os9` files can be used. The controller is only there if a disk was in a drive when the computer restarted. "(make an empty one here)" makes a disk that is formatted, as the machine that is chosen would : a CoCo's `.dsk`, or a Dragon's `.vdk`. What is written to a disk is saved soon after the last of it.
 
 ## The menu
 

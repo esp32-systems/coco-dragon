@@ -33,7 +33,9 @@
 #define TOP             ((DSP_HEIGHT - COCO_LINES * SCALE) / 2)
 
 static volatile bool redraw = true;                                                 // The next frame, all of it
-static COCOLINE *seen;                                                             // The last frame's
+static struct { uint32_t a,b; } seen[COCO_LINES];                                   // The last frame's : checksums
+
+#define TURN(x,n)       (((x) << (n)) | ((x) >> (32 - (n))))                        // A multiply only changes the bits above it
 
 //
 //      From MAME's mc6847.cpp : measured, in VDG_xxx's order
@@ -69,14 +71,25 @@ static void KEEPINRAM(_Halves)(uint32_t *to,const uint8_t *p,const uint32_t *col
 }
 
 /**
- * @brief      Draw a line, if it isn't what is there already. A pixel is 3 across, so 4 of them are 9 words.
+ * @brief      Is it to be drawn ? Not if it is what is there already. It is known by a checksum, in memory on the chip : on the
+ *             board, copying the line to the queue takes longer than making that.
  */
-static void KEEPINRAM(_Do)(const COCOLINE *l) {
+static bool KEEPINRAM(_IsWanted)(const COCOLINE *l) {
     static bool all = false;
     if (l->line == 0) { all = redraw;redraw = false; }
-    COCOLINE *was = &seen[l->line];
-    if (!all && memcmp(was,l,sizeof(*l)) == 0) return;
-    *was = *l;
+    uint32_t a = 0,b = 1;
+    const uint32_t *p = (const uint32_t *)l;
+    _Static_assert(sizeof(*l) % 4 == 0,"They are words");
+    for (int i = 0;i < (int)sizeof(*l) / 4;i++) { a = TURN(a ^ p[i],13) * 0x9E3779B1u;b = TURN(b ^ p[i],17) * 0x85EBCA6Bu; }
+    if (!all && seen[l->line].a == a && seen[l->line].b == b) return false;
+    seen[l->line].a = a;seen[l->line].b = b;
+    return true;
+}
+
+/**
+ * @brief      Draw a line.
+ */
+static void KEEPINRAM(_Do)(const COCOLINE *l) {
     uint8_t *buffer = DSPRowBuffer();
     uint32_t *to = (uint32_t *)(buffer + LEFT);
     const uint8_t *p = l->pixels;
@@ -117,13 +130,15 @@ static void KEEPINRAM(_Do)(const COCOLINE *l) {
 #ifdef RUNTIME
 
 static bool _QueueInitialise(void) { return true; }
-void VIDLine(const COCOLINE *l) { _Do(l); }
+void VIDLine(const COCOLINE *l) { if (_IsWanted(l)) _Do(l); }
+void VIDFrame(void) { }
 bool VIDReady(void) { return true; }
 void VIDFlush(void) { }
 
 #else
 
 #define JOBS            (256)                                                       // More than a frame, and a power of 2
+#define MOST_LEFT       (64)                                                        // Of the last frame, for another to be drawn
 #define WAKE_AT         (8)                                                         // Waking the task costs more than queueing.
 #define VIDEO_CORE      (1)
 #define VIDEO_PRIORITY  (3)                                                         // Below the sound's and USB's
@@ -148,13 +163,15 @@ static void KEEPINRAM(_Task)(void *arg) {
 static void KEEPINRAM(_Wake)(void) { if (GET(sleeping)) xTaskNotifyGive(task); }
 
 void KEEPINRAM(VIDLine)(const COCOLINE *l) {
+    if (!_IsWanted(l)) return;
     if (added - GET(taken) >= JOBS) { _Wake();while (added - GET(taken) >= JOBS) { } }
     jobs[added % JOBS] = *l;
     SET(added,added + 1);
-    if (l->line == COCO_LINES - 1 || added - GET(taken) >= WAKE_AT) _Wake();
+    if (added - GET(taken) >= WAKE_AT) _Wake();
 }
 
-bool KEEPINRAM(VIDReady)(void) { return GET(taken) == GET(added); }
+void KEEPINRAM(VIDFrame)(void) { if (GET(taken) != added) _Wake(); }
+bool KEEPINRAM(VIDReady)(void) { return added - GET(taken) < MOST_LEFT; }
 
 /**
  * @brief      Wait until everything queued is drawn, as the frame buffer is wanted.
@@ -162,7 +179,7 @@ bool KEEPINRAM(VIDReady)(void) { return GET(taken) == GET(added); }
 void VIDFlush(void) {
     if (xTaskGetCurrentTaskHandle() == task) return;                                // (It is the drawing that wants it.)
     _Wake();
-    while (!VIDReady()) vTaskDelay(1);
+    while (GET(taken) != added) vTaskDelay(1);
 }
 
 static bool _QueueInitialise(void) {
@@ -176,8 +193,7 @@ static bool _QueueInitialise(void) {
 #endif
 
 bool VIDInitialise(void) {
-    seen = _Allocate(COCO_LINES * sizeof(COCOLINE),false);
-    return seen != NULL && _QueueInitialise();
+    return _QueueInitialise();
 }
 
 

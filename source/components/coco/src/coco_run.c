@@ -101,6 +101,7 @@ bool CCOUpdate(void) {
     #endif
     if (draw) { lastDrawn = now;statistics.drawn++; }
     CCORunFrame(draw);
+    VIDFrame();
     statistics.frames++;
     const int taken = COMClockMicroseconds() - now;
     statistics.busy += taken;

@@ -1,5 +1,11 @@
 # Changes, newest first
 
+## 26th December 2026 : version 1.1
+
+- **Version 1.1.**
+- Empty disks can be made from the menu, formatted for the CoCo or the Dragon.
+- The machine takes less of the board : 19% of core 0 for a CoCo 2, and 22% for a CoCo 3.
+
 ## 25th December 2026 : version 1.0
 
 - **Version 1.0 is released.**

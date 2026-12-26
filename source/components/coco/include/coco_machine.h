@@ -201,6 +201,7 @@ bool VIDReady(void);                                                            
 void VIDFlush(void);                                                                // Wait until it has
 void VIDRedraw(void);                                                               // All of the next
 void VIDLine(const COCOLINE *l);
+void VIDFrame(void);                                                                // One has ended
 //      coco_keyboard.c
 void KEYUpdate(void);                                                               // Once a frame
 void KEYType(const char *text);

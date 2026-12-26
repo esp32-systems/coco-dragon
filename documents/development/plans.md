@@ -65,6 +65,10 @@ From MAME's drivers, to be checked when `hardware.md` is written. The CPU's cloc
 
 MAME is on this PC, to compare with.
 
+## After version 1.0
+
+- [ ] 1. Version 1.1 : empty disks, and less of core 0
+
 ## Put off till later
 
 - The 6847's own characters (`mc6847_charset.bin`, 280 bytes) aren't on this PC. The ones here were drawn for this, and the file is used if it is with the ROMs.

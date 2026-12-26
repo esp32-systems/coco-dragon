@@ -35,7 +35,11 @@ At full speed : BASIC on each model, Shamus from a disk, Chuckie Egg from a tape
 
 | | Core 0 | With turbo |
 | --- | --- | --- |
-| CoCo 2 | 26% | 9.85MHz, 11 times as fast |
+| CoCo 2 | 19% (26% in version 1.0) | 9.85MHz, 11 times as fast |
 | CoCo 2, loading from a disk | 31% | |
-| CoCo 3, 0.89MHz | 29% | 6.09MHz, nearly 7 times |
+| CoCo 3, 0.89MHz | 22% (29% in version 1.0) | 6.09MHz, nearly 7 times |
 | CoCo 3, 1.79MHz | 48% | |
+
+## Version 1.1
+
+An empty disk from the menu was saved to and read back, on a CoCo 2 and a Dragon 64, and a tape on a CoCo 2. 62 disks and 68 tapes end with the same picture as in version 1.0.
