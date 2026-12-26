@@ -8,6 +8,7 @@ Options :
   -colours <n>     NTSC's false colours : 0 none, 1 or 2 which way round
   -monitor <name>  a CoCo 3's : tv or rgb
   -realtape        tapes at their real speed
+  -realdisk        disks at their real speed
   -turbo           the 6809 as fast as it will go
   -speed <n>       run at n times the speed, 1-16 ; 0 is flat out
   -frames <n>      run for n frames, then close

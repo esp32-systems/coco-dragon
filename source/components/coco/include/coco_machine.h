@@ -173,7 +173,10 @@ const char *DSKCommand(void);                                                   
 bool DSKIsFitted(void);                                                             // There is a controller, since the last reset
 void DSKReset(void);
 void DSKSave(void);                                                                 // What was written
-void DSKUpdate(void);                                                               // Each frame : saves it, when it is quiet
+void DSKUpdate(void);
+void DSKSetFast(bool on);                                                           // Flat out while a disk is used
+bool DSKGetFast(void);
+bool DSKIsMoving(void);                                                               // Each frame : saves it, when it is quiet
 int DSKRun(int64_t now);                                                            // Cycles until it next has something to do
 uint8_t DSKRead(uint16_t address,int64_t now);                                      // $FF40-$FF5F
 void DSKWrite(uint16_t address,uint8_t data,int64_t now);

@@ -63,7 +63,7 @@ void CCOSetSpeed(int times) {
     _StartAgain();
 }
 int CCOGetSpeed(void) { return wanted; }
-bool CCOIsFlatOut(void) { return wanted == 0 || (TPEIsMoving() && TPEGetFast()); }
+bool CCOIsFlatOut(void) { return wanted == 0 || (TPEIsMoving() && TPEGetFast()) || (DSKIsMoving() && DSKGetFast()); }
 
 void CCOPause(bool on) { paused = on;framesLeft = 0;_StartAgain(); }
 bool CCOIsPaused(void) { return paused; }
@@ -81,7 +81,7 @@ bool CCOUpdate(void) {
     const uint64_t now = COMClockMicroseconds();
     const uint32_t frameTime = CCOFrameTime();
     bool draw = true;
-    const int speed = CCOIsFlatOut() ? 0 : wanted;                 // (Tapes are slow.)
+    const int speed = CCOIsFlatOut() ? 0 : wanted;                 // (Tapes and disks are slow.)
     static int was = 1;
     if (speed != was) { was = speed;_StartAgain(); }
     if (speed != 0) {

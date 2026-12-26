@@ -22,6 +22,7 @@ It needs a C compiler, CMake and SDL3. `build/coco --help` lists the options.
 | `-monitor <name>` | A CoCo 3's : `tv` or `rgb` |
 | `-turbo` | The 6809 as fast as it will go |
 | `-realtape` | Tapes at their real speed |
+| `-realdisk` | Disks at their real speed |
 | `-speed <n>` | Times real speed, 1 to 16. 0 is flat out |
 | `-type <text>` | Type it when it has started. `\n` is ENTER |
 | `-frames <n>` `-screenshot <file>` `-dump <file>` | Run for so long, then save the picture, or 64K of memory |
@@ -58,6 +59,8 @@ To save, choose "(make an empty one here)" for the tape, then `CSAVE "NAME"`. It
 | --- | --- |
 | CoCo | `DIR`, `RUN "NAME"`, `LOADM "NAME":EXEC`, `DOS` for OS-9 |
 | Dragon | `DIR`, `RUN "NAME"`, `BOOT` |
+
+While a program uses a disk everything goes as fast as it can, unless "Disks" in the menu is "Real". A game that loads as it plays will hurry for that moment, so choose "Real" for those.
 
 `.dsk`, `.jvc`, `.vdk`, `.dmk` and `.os9` files can be used. The controller is only there if a disk was in a drive when the computer restarted. "(make an empty one here)" makes a disk that is formatted, as the machine that is chosen would : a CoCo's `.dsk`, or a Dragon's `.vdk`. What is written to a disk is saved soon after the last of it.
 

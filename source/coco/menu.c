@@ -134,6 +134,8 @@ static void _StartTape(void) {
 static void _Rewind(void) { if (TPEWhere()[0] == '\0') _Say("There is no tape"); else TPERewind(); }
 static void _TapeSpeed(char *buffer,int size) { snprintf(buffer,size,"%s",TPEGetFast() ? "Fast" : "Real"); }
 static void _ChangeTapeSpeed(int direction) { TPESetFast(!TPEGetFast()); }
+static void _DiskSpeed(char *buffer,int size) { snprintf(buffer,size,"%s",DSKGetFast() ? "Fast" : "Real"); }
+static void _ChangeDiskSpeed(int direction) { DSKSetFast(!DSKGetFast()); }
 
 static void _Speed(char *buffer,int size) {
     const int speed = CCOGetSpeed();
@@ -198,6 +200,7 @@ static const ITEM items[] = {
     { "6809",_Turbo,_ChangeTurbo,NULL },
     { "Speed",_Speed,_ChangeSpeed,NULL },
     { "Tapes",_TapeSpeed,_ChangeTapeSpeed,NULL },
+    { "Disks",_DiskSpeed,_ChangeDiskSpeed,NULL },
     { "False colours",_Colours,_ChangeColours,NULL },
     { "CoCo 3's monitor",_Monitor,_ChangeMonitor,NULL },
     { "Volume",_Volume,_ChangeVolume,NULL },

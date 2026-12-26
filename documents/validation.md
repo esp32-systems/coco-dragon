@@ -43,3 +43,13 @@ At full speed : BASIC on each model, Shamus from a disk, Chuckie Egg from a tape
 ## Version 1.1
 
 An empty disk from the menu was saved to and read back, on a CoCo 2 and a Dragon 64, and a tape on a CoCo 2. 62 disks and 68 tapes end with the same picture as in version 1.0.
+
+## Quick disks
+
+On the PC, 26th December 2026, from pressing Enter to the game taking the screen :
+
+| | Real | Fast |
+| --- | --- | --- |
+| Zaxxon | 14.4 seconds | under 1 |
+| Bedlam | 11.8 seconds | under 1 |
+| Space Assault | 3.9 seconds | under 1 |

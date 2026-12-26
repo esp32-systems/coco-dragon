@@ -19,6 +19,7 @@
 //          -colours <n>        NTSC's false colours : 0 none, 1 or 2 which way round
 //          -monitor <name>     A CoCo 3's : tv or rgb
 //          -realtape           Tapes at their real speed
+//          -realdisk           Disks at their real speed
 //          -turbo              The 6809 as fast as it will go
 //          -speed <n>          Run at n times the speed, 1-16 ; 0 is flat out
 //          -frames <n>         Run for n frames, then close
@@ -84,6 +85,7 @@ static void _Options(void) {
         if (strcmp(option,"-debug") == 0) DBGStartStopped();
         #endif
         if (strcmp(option,"-realtape") == 0) TPESetFast(false);
+        if (strcmp(option,"-realdisk") == 0) DSKSetFast(false);
         if (strcmp(option,"-turbo") == 0) CCOSetTurbo(true);
         if (value == NULL) continue;
         if (strcmp(option,"-model") == 0) {

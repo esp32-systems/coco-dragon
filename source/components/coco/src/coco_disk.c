@@ -41,6 +41,7 @@
 #define DMK_HEADER      (16)
 #define MOST_DATA       (2 * 1024 * 1024)
 #define SAVE_FRAMES     (60)
+#define MOVING_FRAMES   (12)
 
 
 
@@ -276,9 +277,19 @@ bool DSKInsert(int drive,const char *name) {
     return isIn;
 }
 
+static int quiet = SAVE_FRAMES;                                                     // Frames since a drive did anything
+static bool isFast = true;
+
+void DSKSetFast(bool on) { isFast = on; }
+bool DSKGetFast(void) { return isFast; }
+
+/**
+ * @brief      Is a program using a disk ? It goes on for a little while after, as there are gaps between sectors.
+ */
+bool DSKIsMoving(void) { return quiet < MOVING_FRAMES; }
+
 void DSKUpdate(void) {
-    static int quiet = 0;
-    quiet = FDCIsBusy(&coco.fdc) ? 0 : quiet + 1;
+    quiet = (coco.fdc.status & 1) ? 0 : quiet + 1;                                  // (Busy.)
     if (quiet == SAVE_FRAMES) DSKSave();
 }
 void DSKSave(void) { for (int i = 0;i < COCO_DRIVES;i++) _Save(i); }

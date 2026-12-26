@@ -43,6 +43,8 @@ static int _GetTurbo(void) { return CCOGetTurbo(); }
 static void _SetTurbo(int n) { CCOSetTurbo(n != 0); }
 static int _GetFast(void) { return TPEGetFast(); }
 static void _SetFast(int n) { TPESetFast(n != 0); }
+static int _GetFastDisks(void) { return DSKGetFast(); }
+static void _SetFastDisks(int n) { DSKSetFast(n != 0); }
 static int _GetRGB(void) { return GMEIsRGB(); }
 static void _SetRGB(int n) { GMESetRGB(n != 0); }
 
@@ -55,6 +57,7 @@ static const struct {
     { "model",0,MODELS - 1,CCOGetModel,CCOSetModel },                               // In coco_machine.h's order
     { "turbo",0,1,_GetTurbo,_SetTurbo },
     { "fasttapes",0,1,_GetFast,_SetFast },
+    { "fastdisks",0,1,_GetFastDisks,_SetFastDisks },
     { "colours",0,2,VDGGetFalseColours,VDGSetFalseColours },
     { "rgb",0,1,_GetRGB,_SetRGB },
     { "volume",0,100,SETGetVolume,SETSetVolume }

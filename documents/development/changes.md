@@ -1,5 +1,9 @@
 # Changes, newest first
 
+## 26th December 2026 : version 1.3
+
+- **Disks load quickly** : while a program uses one, everything goes as fast as it can, as with tapes. "Disks" in the menu, or `-realdisk`, chooses their real speed.
+
 ## 26th December 2026 : version 1.2
 
 - **The board's green LED flashes while something loads.**
